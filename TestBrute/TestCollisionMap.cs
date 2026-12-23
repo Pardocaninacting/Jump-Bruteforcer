@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using Jump_Bruteforcer;
+using Jump_Bruteforcer.UI;
 using System.Windows;
 using Xunit.Abstractions;
 
@@ -13,6 +14,25 @@ namespace TestBrute
             if (Application.Current == null) //https://stackoverflow.com/a/14224558
                 new Application();
             this.output = output;
+        }
+
+        [Fact]
+        public void OverlappingSpikesHaveContinuousFill()
+        {
+            // Adjacent spikes from ex_hades. Their expanded collision masks overlap.
+            var map = new Map(new() { new(96, 384, ObjectType.SpikeUp), new(128, 384, ObjectType.SpikeUp) });
+            var image = CollisionImage.ForDisplay(map.Bmp);
+            var pixels = new uint[Map.WIDTH * Map.HEIGHT];
+            image.CopyPixels(pixels, Map.WIDTH * 4, 0);
+
+            // Compare the join with the interior of the right spike one hatch period away.
+            for (int y = 399; y <= 407; y++)
+            for (int x = 123; x <= 129; x++)
+            {
+                int i = y * Map.WIDTH + x;
+                Assert.NotEqual(0u, pixels[i]);
+                Assert.Equal(pixels[i + 7], pixels[i]);
+            }
         }
 
         [Fact]

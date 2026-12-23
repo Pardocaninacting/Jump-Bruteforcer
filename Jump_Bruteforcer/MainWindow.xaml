@@ -10,7 +10,7 @@
             <DrawingBrush.Drawing>
                 <DrawingGroup>
                     <GeometryDrawing Brush="{StaticResource Workspace}" Geometry="M0,0 H16 V16 H0 Z"/>
-                    <GeometryDrawing Brush="#CCD5E3">
+                    <GeometryDrawing Brush="#373F40">
                         <GeometryDrawing.Geometry><EllipseGeometry Center="8,8" RadiusX="0.8" RadiusY="0.8"/></GeometryDrawing.Geometry>
                     </GeometryDrawing>
                 </DrawingGroup>
@@ -21,7 +21,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border Style="{StaticResource Section}" Padding="20,12">
+        <Border Style="{StaticResource Section}" Padding="16,8">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                     <Button Content="Batch solve…" Click="BruteforceProjectButton_Click"
@@ -35,13 +35,8 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <Border Background="{StaticResource Accent}" Width="32" Height="32" CornerRadius="7">
-                    <Canvas Width="24" Height="24">
-                        <Path Fill="White" Data="M1,18 H8 V21 H1 Z M16,12 H23 V15 H16 Z M10,3 H15 V8 H10 Z"/>
-                        <Path Stroke="White" StrokeThickness="1.6" Data="M4,15 Q5,8 8,7 M17,6 Q19,7 20,10"/>
-                    </Canvas>
-                </Border>
-                <TextBlock Style="{StaticResource Heading}" Text="Jump Bruteforcer" Margin="10,0,20,0"/>
+                <Image Source="{x:Static local:App.Logo}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock VerticalAlignment="Center" FontFamily="Segoe UI Black" FontStyle="Italic" FontSize="19" Margin="10,0,20,0">JUMP <Run Foreground="{StaticResource Brand}">BRUTEFORCER</Run></TextBlock>
                 <Border BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0" Margin="0,2,18,2"/>
                 <Button Click="ButtonSelectJMap_Click" AutomationProperties.Name="Import map">
                     <StackPanel Orientation="Horizontal">
@@ -56,10 +51,10 @@
         </Border>
 
         <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="358"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="366"/></Grid.ColumnDefinitions>
             <Grid Background="{StaticResource GridPaper}">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-                <Border Style="{StaticResource Section}" Padding="20,9">
+                <Border Style="{StaticResource Section}" Padding="14,9">
                     <DockPanel>
                         <Border DockPanel.Dock="Right" Background="{StaticResource Workspace}" Padding="3" CornerRadius="6">
                             <StackPanel Orientation="Horizontal">
@@ -70,25 +65,41 @@
                                              IsEnabled="False" ToolTip="Show the estimated distance to the goal."/>
                             </StackPanel>
                         </Border>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="10" Height="10" Fill="{StaticResource StartColor}"/>
-                            <TextBlock Style="{StaticResource Caption}" Text="Left click · Start" Margin="7,0,18,0"/>
-                            <Path Fill="{StaticResource GoalColor}" Data="M6,0 L12,6 L6,12 L0,6 Z" VerticalAlignment="Center"/>
-                            <TextBlock Style="{StaticResource Caption}" Text="Right click · Goal" Margin="7,0,0,0"/>
+                        <StackPanel x:Name="ZoomTools" Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,12,0" Visibility="Collapsed">
+                            <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom out · Wheel down"/>
+                            <TextBlock x:Name="ScaleLabel" FontFamily="{StaticResource Numeric}" Width="54" TextAlignment="Center"
+                                       VerticalAlignment="Center" ToolTip="Scroll to zoom · Middle drag to pan"/>
+                            <Button x:Name="ZoomIn" Content="+" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom in · Wheel up"/>
+                            <Button x:Name="FitMap" Content="Fit" Margin="6,0,0,0" Padding="9,0" Click="Fit_Click" ToolTip="Show the whole map"/>
                         </StackPanel>
+                        <Grid>
+                            <StackPanel x:Name="ClickLegend" Orientation="Horizontal">
+                                <Ellipse Width="10" Height="10" Fill="{StaticResource StartColor}"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Left · Start" Margin="6,0,12,0"/>
+                                <Path Fill="{StaticResource GoalColor}" Data="M6,0 L12,6 L6,12 L0,6 Z" VerticalAlignment="Center"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="Right · Goal" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <DockPanel x:Name="Probe" Visibility="Collapsed" VerticalAlignment="Center">
+                                <TextBlock x:Name="PixelLabel" FontFamily="{StaticResource Numeric}" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="CellLabel" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Grid>
                     </DockPanel>
                 </Border>
-                <Viewbox Grid.Row="1" Margin="16" Stretch="Uniform" StretchDirection="DownOnly" x:Name="MapHost" Visibility="Collapsed">
-                    <Border BorderBrush="{StaticResource Outline}" BorderThickness="1" Background="White">
-                        <!-- All map layers share one unscaled 801 by 609 coordinate system. -->
-                        <Grid Width="801" Height="609" Background="Transparent" ClipToBounds="True" Cursor="Cross"
-                              MouseLeftButtonDown="ImageJMap_MouseLeftButtonDown" MouseRightButtonDown="ImageJMap_MouseRightButtonDown">
-                            <Image x:Name="ImageJMap" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                            <Image x:Name="ImageHeatMap" Stretch="Fill" IsHitTestVisible="False"/>
-                            <Polyline x:Name="SolutionPath" Stroke="#069763" StrokeThickness="2" Points="{Binding PlayerPath}" IsHitTestVisible="False"/>
-                            <Path Stroke="White" StrokeThickness="1.5" Fill="{StaticResource StartColor}" IsHitTestVisible="False">
+                <Canvas Grid.Row="1" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
+                        SizeChanged="MapResized" MouseWheel="MapWheel" MouseMove="MapMove" MouseLeave="MapLeave"
+                        MouseDown="MapDown" MouseUp="MapUp" LostMouseCapture="EndPan">
+                    <Grid x:Name="MapLayers" Width="801" Height="609" Background="{StaticResource Inset}" Cursor="Cross"
+                          ClipToBounds="True" UseLayoutRounding="False">
+                        <Image x:Name="ImageJMap" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <Image x:Name="ImageHeatMap" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
+                        <Canvas IsHitTestVisible="False">
+                            <Canvas.RenderTransform><TranslateTransform X="0.5" Y="0.5"/></Canvas.RenderTransform>
+                            <Polyline x:Name="SolutionPath" Stroke="{StaticResource StartColor}" StrokeThickness="2" Points="{Binding PlayerPath}" IsHitTestVisible="False"/>
+                            <Path x:Name="FrameDots" Fill="{StaticResource StartColor}" Stroke="{StaticResource Inset}"/>
+                            <Path x:Name="StartMarker" Stroke="{StaticResource Inset}" StrokeThickness="1.5" Fill="{StaticResource StartColor}">
                                 <Path.Data>
-                                    <EllipseGeometry RadiusX="6" RadiusY="6">
+                                    <EllipseGeometry x:Name="StartCircle" RadiusX="6" RadiusY="6">
                                         <EllipseGeometry.Center>
                                             <MultiBinding Converter="{StaticResource PointConverter}">
                                                 <Binding Path="StartX"/><Binding Path="StartY"/>
@@ -97,16 +108,15 @@
                                     </EllipseGeometry>
                                 </Path.Data>
                             </Path>
-                            <Canvas IsHitTestVisible="False">
-                                <Path Stroke="White" StrokeThickness="1.5" Fill="{StaticResource GoalColor}"
-                                      Canvas.Left="{Binding GoalX}" Canvas.Top="{Binding GoalY}" Data="M0,-8 L8,0 L0,8 L-8,0 Z"/>
-                            </Canvas>
-                        </Grid>
-                    </Border>
-                </Viewbox>
+                            <Path x:Name="GoalMarker" Stroke="{StaticResource Inset}" StrokeThickness="1.5" Fill="{StaticResource GoalColor}"
+                                  Canvas.Left="{Binding GoalX}" Canvas.Top="{Binding GoalY}" Data="M0,-8 L8,0 L0,8 L-8,0 Z"/>
+                        </Canvas>
+                    </Grid>
+                </Canvas>
                 <StackPanel x:Name="Welcome" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Path HorizontalAlignment="Center" Stroke="{StaticResource Accent}" StrokeThickness="2.5"
-                          StrokeLineJoin="Round" Data="M1,44 H21 V51 H1 Z M55,32 H75 V39 H55 Z M34,2 H44 V12 H34 Z M10,37 Q14,14 28,9 M50,8 Q61,12 65,25"/>
+                    <Path Fill="{StaticResource Brand}" HorizontalAlignment="Center"
+                          Data="M0,16 L32,0 L32,32 Z M48,0 L64,32 L32,32 Z M96,16 L64,32 L64,0 Z
+                                M0,80 L32,64 L32,96 Z M48,96 L32,64 L64,64 Z M96,80 L64,96 L64,64 Z"/>
                     <TextBlock Style="{StaticResource Heading}" FontSize="22" HorizontalAlignment="Center" Margin="0,16,0,6" Text="Open a map to begin"/>
                     <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Center" Text="JMAP, CMAP or GM82 instances.txt"/>
                     <Button Style="{StaticResource Primary}" Margin="0,20,0,0" HorizontalAlignment="Center"
@@ -116,7 +126,7 @@
 
             <Border Grid.Column="1" BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0">
                 <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="612">
+                    <Grid Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="655">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                         <Border Style="{StaticResource Section}">
                             <StackPanel>
@@ -174,10 +184,12 @@
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" x:Name="CopyMacroButton" IsEnabled="False" Content="Copy macro" Click="CopyMacroButton_Click"/>
+                                <Button DockPanel.Dock="Right" Margin="0,0,6,0" x:Name="InspectButton" IsEnabled="False" Content="Inspect frames" Click="Inspect_Click"
+                                        ToolTip="Ctrl + click on the map to inspect the closest frame."/>
                                 <TextBlock Text="Solution" Style="{StaticResource Heading}"/>
                             </DockPanel>
                             <ComboBox x:Name="RoutePicker" Grid.Row="1" Margin="0,10,0,0" Visibility="Collapsed" ItemsSource="{Binding Candidates}"
-                                      DisplayMemberPath="Label" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}" AutomationProperties.Name="Route"/>
+                                      ItemTemplate="{StaticResource RouteLabel}" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}" AutomationProperties.Name="Route"/>
                             <TextBox Grid.Row="2" Margin="0,10,0,0" x:Name="SolutionText" Text="{Binding Strat, Mode=OneWay}"
                                      VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      AutomationProperties.Name="Solution inputs"/>

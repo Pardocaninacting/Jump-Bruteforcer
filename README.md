@@ -24,6 +24,12 @@ Instead, it is a transformation of the original visuals, the way it would look t
 
 Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`.
 
+### Map navigation
+
+Scroll over the map to zoom around the pointer, or use **−** and **+** to zoom around the center. Middle-drag or Shift + left-drag to pan. **Fit** restores the entire map. Hover to read the pixel coordinates and highest-priority collision type. The start Y field retains fractional precision.
+
+At 4× or higher, squares mark individual frame positions along the route. Ctrl + left-click on the map to inspect the nearest frame. If a route revisits a pixel, the inspector prefers the visit closest to its current frame.
+
 The bruteforcer supports solids, playerkillers, water (1, 2, & 3), platforms, vines, and gravity flippers.
 Notable unsupported objects include anything dynamic (jump refreshers, apple animations, etc.).
 
@@ -47,6 +53,15 @@ vines and gravity switches in the jump area. It assumes static geometry and zero
 initial speed. The main search retains its existing physics and settings.
 **Copy timings** includes the exact end height of each segment. **Copy macro** uses
 the main emulator format. Replay precision depends on the game's physics.
+
+## Frame inspector
+
+After either search, choose **Inspect frames**. Press **?** to show shortcuts. F000 is the initial state. Each later frame shows the position after applying the inputs in that column. J and R mark jump press and release, including both on one frame. A/D lanes appear when a route uses nudges.
+
+- Drag the trajectory, input strip or overview to seek. Use **← / →** for one frame, **Home / End** for the endpoints and **Space** to play or pause. **Shift + ← / →** moves between events matching the selected filter.
+- Click the frame display or press **Ctrl + G**. Enter a frame (`90`, `F090`) or offset (`+5`, `-5`) and press **Enter**. **Esc** cancels. Use **Page Up / Page Down** to switch routes. The event counter shows matches through the current frame out of all matches.
+- For a map route, compare the complete path with the 4× view around the current collision pixel. Y is rounded. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
+- For precise alignment, inspect the float32 Y and vertical speed. The ruler counts representable float values to the target in ULPs. The stable range shows where the player can stand on this floor. Reaching the target while moving and coming to rest can occur on different frames.
 
 ## Performance
 Measured on the maps in `TestBrute/jmaps`, against the state of the search before the optimisation pass:

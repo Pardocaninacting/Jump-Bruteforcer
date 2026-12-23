@@ -1,0 +1,302 @@
+using Jump_Bruteforcer.Precision;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Jump_Bruteforcer.UI;
+
+public partial class FrameInspector : Window
+{
+    private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly Stopwatch elapsed = new();
+    private readonly FrameTrack[] tracks;
+    private double pending;
+    private bool fullMap;
+    private FrameTrack track = null!;
+    internal int SelectedTrack => Array.IndexOf(tracks, track);
+    private static readonly int[] Rates = { 5, 10, 25, 50 };
+    private static readonly Geometry PlayShape = Geometry.Parse("M32,16 L0,32 L0,0 Z");
+    private static readonly Geometry PauseShape = Geometry.Parse("M2,0 H12 V32 H2 Z M20,0 H30 V32 H20 Z");
+
+    internal FrameInspector(FrameTrack[] routes, int index, string file, ImageSource? map = null)
+    {
+        InitializeComponent();
+        tracks = routes;
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        FileLabel.Text = file;
+        Plot.MapImage = Loupe.MapImage = map;
+        Loupe.IsDetail = true;
+        Plot.Seek = Tape.Seek = Seek;
+        clock.Tick += Tick;
+        PreviewMouseDown += (_, _) =>
+        {
+            if (FrameEditor.IsVisible && !FrameEditor.IsMouseOver) CloseEditor();
+        };
+        Deactivated += (_, _) => Stop();
+        Closed += (_, _) => Stop();
+        Picker.Visibility = routes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Picker.ItemsSource = routes;
+        Picker.SelectedIndex = index;
+    }
+
+    private void RouteChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Picker.SelectedItem is not FrameTrack current) return;
+        Stop();
+        track = current;
+        bool precise = track.Alignment != null;
+        Fit.Visibility = Layers.Visibility = precise ? Visibility.Collapsed : Visibility.Visible;
+        Notation.Visibility = precise ? Visibility.Visible : Visibility.Collapsed;
+        Notation.Text = string.IsNullOrEmpty(track.Label) ? "At rest" : track.Label;
+        Notation.ToolTip = Notation.Text;
+        Format.Text = precise ? "Y · float32" : "Y · rounded";
+        GoalLabel.Text = precise ? "Target Y  " + AlignmentSolver.FormatY(track.Points[^1].Y) : "End";
+        if (track.Alignment is { } alignment)
+            Summary.Text = alignment.Jumps.Count == 1 ? "1 jump" : $"{alignment.Jumps.Count} jumps";
+        else
+            Summary.Text = tracks.Length > 1 ? $"{tracks.Length} routes" : track.Label;
+        Keys.Children.Clear();
+        foreach (var key in track.Lanes)
+        {
+            Keys.Children.Add(new TextBlock
+            {
+                Text = FrameTape.Symbol(key), ToolTip = SearchOutput.GetInputName(key),
+                TextAlignment = TextAlignment.Center, FontSize = 17, FontWeight = FontWeights.Bold,
+                Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(3, 0, 3, 0)
+            });
+        }
+        Plot.SetTrack(track);
+        Loupe.SetTrack(track);
+        Tape.Track = track;
+        AdjustLayout();
+        Total.Text = "/ " + track.Count.ToString("D3");
+        Filter.SelectedIndex = (int)track.Filter;
+        Play.IsEnabled = track.Count != 0;
+        Refresh();
+    }
+
+    private void FilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (track == null || Filter.SelectedIndex < 0) return;
+        Stop();
+        track.SetFilter((FrameFilter)Filter.SelectedIndex);
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        int f = track.Frame;
+        var keys = track.Keys(f);
+        var point = track.Points[f];
+        var previous = track.Points[Math.Max(0, f - 1)];
+        int prev = track.Next(-1), next = track.Next(1);
+        Previous.IsEnabled = prev != 0;
+        Next.IsEnabled = next != 0;
+        Back.IsEnabled = f > 0;
+        Forward.IsEnabled = f < track.Count;
+        Matches.Text = $"{track.EventsReached}/{track.Events.Length}";
+        Digits.Frame = f;
+        EventText.Text = f == 0 ? "Initial state" : SearchOutput.GetInputName(keys);
+        XValue.Text = "X " + point.X;
+        if (track.Alignment is { } result)
+        {
+            var state = result.Frames[f];
+            YValue.Text = "Y " + AlignmentSolver.FormatY(state.Y);
+            YValue.ToolTip = YValue.Text;
+            var jump = result.Jumps.FirstOrDefault(j => j.End >= f);
+            Horizontal.Text = f == 0 || jump == null ? "At rest" : $"#{jump.Number} · {jump.Kind}";
+            Vertical.Text = $"VY {state.Speed:+0.######;-0.######;0} px/f";
+            Vertical.ToolTip = state.Speed.ToString("R");
+            if (point.Y == track.Points[^1].Y)
+                EventText.Text = state.AtRest ? "Target · at rest" : "Target · still moving";
+            else if (state.AtRest) EventText.Text = "At rest";
+        }
+        else
+        {
+            YValue.Text = "Y " + point.Y;
+            Horizontal.Text = $"ΔX {point.X - previous.X:+0;-0;0} px";
+            Vertical.Text = $"ΔY {point.Y - previous.Y:+0;-0;0} px";
+        }
+        for (int i = 0; i < track.Lanes.Length; i++)
+        {
+            var key = (TextBlock)Keys.Children[i];
+            bool down = (keys & track.Lanes[i]) != 0;
+            key.Background = down ? FrameTape.LaneBrush(track.Lanes[i]) : (Brush)FindResource("ButtonFace");
+            key.Foreground = (Brush)FindResource(down ? "Inset" : "Muted");
+        }
+        UpdateDisplay();
+    }
+
+    private void DisplayChanged(object sender, RoutedEventArgs e) => UpdateDisplay();
+
+    private void LayoutChanged(object sender, SizeChangedEventArgs e) => AdjustLayout();
+
+    private void AdjustLayout()
+    {
+        if (track == null) return;
+        bool compact = Layout.ActualHeight < 670;
+        ReadoutRow.Height = new GridLength(compact ? 58 : 76);
+        KeysRow.Height = new GridLength(compact ? 42 : 48);
+        Tape.Height = 26 + (compact ? 18 : 23) * (track.Lanes.Length + 1);
+    }
+
+    private void UpdateDisplay()
+    {
+        Plot.FullMap = fullMap;
+        Plot.GridLines = Loupe.GridLines = GridLines.IsChecked == true;
+        Plot.Heat = Loupe.Heat = Visits.IsChecked == true ? VisualizeSearch.stateMap :
+            Heuristic.IsChecked == true ? VisualizeSearch.heuristicMap : null;
+        Tape.ShowAll = All.IsChecked == true;
+        Plot.InvalidateVisual();
+        Loupe.InvalidateVisual();
+        Tape.InvalidateVisual();
+    }
+
+    private void ToggleFit(object sender, RoutedEventArgs e)
+    {
+        fullMap = !fullMap;
+        Fit.Content = fullMap ? "Fit route" : "Full map";
+        UpdateDisplay();
+    }
+
+    internal void Seek(int frame)
+    {
+        Stop();
+        track.Seek(frame);
+        Refresh();
+    }
+
+    private void StepEvent(int direction)
+    {
+        int destination = track.Next(direction);
+        if (destination != 0) Seek(destination);
+    }
+
+    private void Previous_Click(object sender, RoutedEventArgs e) => StepEvent(-1);
+    private void Next_Click(object sender, RoutedEventArgs e) => StepEvent(1);
+    private void Back_Click(object sender, RoutedEventArgs e) => Seek(track.Frame - 1);
+    private void Forward_Click(object sender, RoutedEventArgs e) => Seek(track.Frame + 1);
+
+    private void Stop()
+    {
+        clock.Stop();
+        elapsed.Reset();
+        ActionLabel.Text = "Play";
+        PlayIcon.Data = PlayShape;
+    }
+
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (clock.IsEnabled || track.Count == 0) { Stop(); return; }
+        if (track.Frame == track.Count) Seek(0);
+        ActionLabel.Text = "Pause";
+        PlayIcon.Data = PauseShape;
+        pending = 0;
+        elapsed.Restart();
+        clock.Start();
+    }
+
+    private void Tick(object? sender, EventArgs e)
+    {
+        pending += elapsed.Elapsed.TotalSeconds * Rates[Speed.SelectedIndex];
+        elapsed.Restart();
+        if (pending < 1) return;
+        track.Seek(track.Frame + (int)pending);
+        pending %= 1;
+        if (track.Frame == track.Count) Stop();
+        Refresh();
+    }
+
+    private void ToggleHelp(object sender, RoutedEventArgs e)
+    {
+        Stop();
+        HelpOverlay.Visibility = HelpOverlay.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        e.Handled = true;
+    }
+
+    private void BeginGoTo(object sender, RoutedEventArgs e)
+    {
+        Stop();
+        FrameNumber.Text = $"F{track.Frame:D3}";
+        FrameNumber.ClearValue(Control.BorderBrushProperty);
+        Readout.Visibility = Visibility.Collapsed;
+        FrameEditor.Visibility = Visibility.Visible;
+        FrameNumber.Focus();
+        FrameNumber.SelectAll();
+        e.Handled = true;
+    }
+
+    private void CloseEditor()
+    {
+        FrameEditor.Visibility = Visibility.Collapsed;
+        Readout.Visibility = Visibility.Visible;
+    }
+
+    private void EditorFocusChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!FrameEditor.IsKeyboardFocusWithin) CloseEditor();
+    }
+
+    private void GoToFrame(object sender, RoutedEventArgs e)
+    {
+        if (!track.TryResolveFrame(FrameNumber.Text, out int destination))
+        {
+            FrameNumber.BorderBrush = (Brush)FindResource("ErrorColor");
+            FrameNumber.Focus();
+            FrameNumber.SelectAll();
+            return;
+        }
+        CloseEditor();
+        Seek(destination);
+    }
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (FrameEditor.IsVisible)
+        {
+            if (e.Key == Key.Escape) CloseEditor();
+            else if (e.Key == Key.Enter) GoToFrame(sender, e);
+            else return;
+            e.Handled = true;
+            return;
+        }
+        if (Filter.IsDropDownOpen || Speed.IsDropDownOpen || Picker.IsDropDownOpen) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.G && !HelpOverlay.IsVisible)
+        {
+            BeginGoTo(sender, e);
+            return;
+        }
+        if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != 0) return;
+        bool help = e.Key == Key.F1 || (e.Key == Key.OemQuestion && Keyboard.Modifiers == ModifierKeys.Shift);
+        if (help || HelpOverlay.Visibility == Visibility.Visible)
+        {
+            if (!e.IsRepeat && (help || e.Key == Key.Escape)) ToggleHelp(sender, e);
+            e.Handled = true;
+            return;
+        }
+        switch (e.Key)
+        {
+            case Key.Left:
+            case Key.Right:
+                int step = e.Key == Key.Right ? 1 : -1;
+                if (Keyboard.Modifiers == ModifierKeys.Shift) StepEvent(step);
+                else Seek(track.Frame + step);
+                break;
+            case Key.Space:
+                if (!e.IsRepeat) Play_Click(sender, e);
+                break;
+            case Key.Home: Seek(0); break;
+            case Key.End: Seek(track.Count); break;
+            case Key.PageUp:
+            case Key.PageDown:
+                Picker.SelectedIndex = Math.Clamp(SelectedTrack + (e.Key == Key.PageUp ? -1 : 1), 0, tracks.Length - 1);
+                break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+}

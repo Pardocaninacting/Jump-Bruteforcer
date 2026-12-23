@@ -35,6 +35,10 @@ namespace TestBrute
             Search search = new((sx, sy), (gx, gy), map.CollisionMap) { UseLayeredBfs = true };
             SearchResult result = search.RunAStar();
             result.Success.Should().BeTrue();
+            var candidate = Assert.Single(search.Candidates);
+            Assert.Equal(candidate.Frames + 1, candidate.Points.Count);
+            Assert.Equal(candidate.Frames, candidate.Inputs.Length);
+            Assert.Equal(ParseMacro(result.Macro), candidate.Inputs.AsEnumerable());
 
             List<Input> notation = ParseNotation(result.InputString);
             List<Input> macro = ParseMacro(result.Macro);

@@ -204,6 +204,9 @@ namespace TestBrute
             foreach (SolutionCandidate listed in search.Candidates)
             {
                 listed.FrameDelta.Should().Be(listed.Frames - shortest);
+                Assert.Equal(listed.Frames + 1, listed.Points.Count);
+                Assert.Equal(listed.Frames, listed.Inputs.Length);
+                Assert.Equal(listed.Macro, SearchOutput.GetMacro(listed.Inputs.ToList()));
             }
 
             // The reported time covers the reruns, not just the first search.

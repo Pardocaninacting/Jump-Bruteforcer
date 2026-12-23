@@ -1,5 +1,6 @@
 using Jump_Bruteforcer;
 using Jump_Bruteforcer.Precision;
+using Jump_Bruteforcer.UI;
 
 namespace TestBrute;
 
@@ -44,6 +45,9 @@ public class TestAlignment
         var r = AlignmentSolver.Solve(Column(), 385, (float)y, Target, restOnly)!;
         Assert.Equal(presses, r.Jumps.Count);
         Assert.Equal(frames, r.Inputs.Count);
+        Assert.Equal(frames + 1, r.Frames.Count);
+        Assert.Equal(new AlignmentFrame((float)y, 0, true), r.Frames[0]);
+        Assert.Equal(new AlignmentFrame(Target, 0, true), r.Frames[^1]);
         Assert.Equal(presses, r.Inputs.Count(k => k.HasFlag(Input.Release)));
         Assert.Equal(frames, SearchOutput.GetMacro(r.Inputs).Count(c => c == '>'));
         if (presses > 0) Assert.Equal((double)Target, r.Jumps.Last().EndY);
@@ -57,6 +61,22 @@ public class TestAlignment
         if (frames == 63) Assert.Equal("6f → 14f", r.Notation(restOnly));
         if (frames == 68)
             Assert.Equal(new[] { "Ground", "Double", "Early", "Double" }, r.Jumps.Select(j => j.Kind));
+    }
+
+    [Fact]
+    public void InspectorDistinguishesArrivalFromRest()
+    {
+        var map = Column();
+        var result = AlignmentSolver.Solve(map, 385, 343.4f, Target)!;
+        var column = new AlignmentColumn(map, 385, 343.4f, Target);
+        var track = new FrameTrack(result, 385, column, result.Notation(false));
+        Assert.Equal((343 + 3277 / 32768f, 343 + 16383 / 32768f), track.RestBand);
+        Assert.Equal(new[] { 1, 2, 6, 10 }, track.Events);
+        Assert.Equal(result.Jumps[0].EndY, track.Points[5].Y);
+        Assert.Equal(Target, track.Points[32].Y);
+        Assert.False(result.Frames[32].AtRest);
+        Assert.NotEqual(0f, result.Frames[32].Speed);
+        Assert.True(result.Frames[33].AtRest);
     }
 
     [Fact]

@@ -6,7 +6,8 @@ internal sealed record AlignmentJump(int Number, string Kind, int Press, int Rel
 {
     public string ExactEndY => AlignmentSolver.FormatY(EndY);
 }
-internal sealed record AlignmentResult(List<Input> Inputs, List<AlignmentJump> Jumps)
+internal readonly record struct AlignmentFrame(float Y, float Speed, bool AtRest);
+internal sealed record AlignmentResult(List<Input> Inputs, List<AlignmentJump> Jumps, List<AlignmentFrame> Frames)
 {
     // The last wait is already shown as the frame of the stable landing.
     public string Notation(bool restOnly)
@@ -44,7 +45,7 @@ internal static class AlignmentSolver
     {
         cancellation.ThrowIfCancellationRequested();
         var column = new AlignmentColumn(map, x, start, target);
-        if (start == target) return new(new(), new());
+        if (start == target) return new(new(), new(), new() { new(start, 0, true) });
 
         var visited = new HashSet<float>();
         var current = new Dictionary<float, Link> { [start] = new(null, 0, 0) };
@@ -105,6 +106,7 @@ internal static class AlignmentSolver
         for (var node = end; node.Parent != null; node = node.Parent) path.Push(node);
         var keys = new List<Input>(end.Frames);
         var jumps = new List<AlignmentJump>();
+        var frames = new List<AlignmentFrame>(end.Frames + 1) { new(start, 0, true) };
         float y = start, v = 0;
         bool doubleAvailable = true;
         foreach (var link in path)
@@ -120,12 +122,13 @@ internal static class AlignmentSolver
                 keys.Add((t == press ? Jump : Neutral) | (t == release ? Release : Neutral));
                 if (!column.Step(ref y, ref v, t == release))
                     throw new InvalidOperationException($"Replay stopped at frame {t}.");
+                frames.Add(new(y, v, v == 0 && column.Stable(y)));
             }
             jumps.Add(new(jumps.Count + 1, stable ? "Ground" : ground ? "Early" : "Double",
                 press, release, link.Frames, y));
         }
         if (y != target || v != 0 || !column.Stable(y))
             throw new InvalidOperationException("Replay did not stabilize at the target.");
-        return new(keys, jumps);
+        return new(keys, jumps, frames);
     }
 }

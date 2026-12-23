@@ -466,7 +466,7 @@ namespace Jump_Bruteforcer
                     gathered.Add(new SolutionCandidate(gathered.Count + 1, path.Count, InputChanges(path),
                         path.Count - frames, SearchOutput.GetMacro(path), Strategy(path),
                         SearchOutput.GetPathPoints(new PlayerNode(start.x, start.y, startingVSpeed), path, CollisionMap),
-                        sweepFingerprint, SearchOutput.GetVerticalInputString(path, true)));
+                        sweepFingerprint, SearchOutput.GetVerticalInputString(path, true)) { Inputs = path.ToImmutableArray() });
 
                     // Same branching as the pass above: the last jump goes on last so the stack pops it
                     // first and the family that grows a pause is still walked all the way down.
@@ -523,7 +523,7 @@ namespace Jump_Bruteforcer
             {
                 Candidates.Add(new SolutionCandidate(Candidates.Count + 1, candidate.Frames, candidate.Runs,
                     candidate.Frames - shortest, candidate.Macro, candidate.Strat, candidate.Points,
-                    candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants });
+                    candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs });
             }
 
             Show(Candidates[0]);
@@ -552,7 +552,8 @@ namespace Jump_Bruteforcer
                 }
             }
             gathered.Add(new SolutionCandidate(gathered.Count + 1, frames, InputChanges(lastInputs), frameDelta,
-                Macro, Strat, PlayerPath, fingerprint, SearchOutput.GetVerticalInputString(lastInputs, true)));
+                Macro, Strat, PlayerPath, fingerprint, SearchOutput.GetVerticalInputString(lastInputs, true))
+                { Inputs = lastInputs.ToImmutableArray() });
             return true;
         }
 
@@ -593,7 +594,7 @@ namespace Jump_Bruteforcer
                     gathered.Add(new SolutionCandidate(gathered.Count + 1, variant.Count,
                         InputChanges(variant), variant.Count - frames, SearchOutput.GetMacro(variant),
                         Strategy(variant), SearchOutput.GetPathPoints(new PlayerNode(start.x, start.y, startingVSpeed), variant, CollisionMap),
-                        fingerprint, SearchOutput.GetVerticalInputString(variant, true)));
+                        fingerprint, SearchOutput.GetVerticalInputString(variant, true)) { Inputs = variant.ToImmutableArray() });
                 }
             }
         }

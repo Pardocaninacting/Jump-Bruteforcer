@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>False</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>images\solver.ico</ApplicationIcon>
     <UseWPF>True</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <StartupObject>Jump_Bruteforcer.App</StartupObject>
@@ -67,6 +68,7 @@
 
 
   <ItemGroup>
+    <Resource Include="images\solver.ico" />
     <Resource Include="images\apple.png" />
     <Resource Include="images\block.png" />
     <Resource Include="images\catharsiswater.png" />

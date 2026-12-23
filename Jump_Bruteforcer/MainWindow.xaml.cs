@@ -15,6 +15,9 @@ public partial class MainWindow : Window
 {
     private Search search;
     private bool busy, hasResults;
+    private FrameTrack[]? tracks;
+    private readonly MapViewport viewport = new();
+    private Point? panStart;
 
     public MainWindow()
     {
@@ -42,6 +45,7 @@ public partial class MainWindow : Window
 
     private void SearchChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Search.PlayerPath)) UpdateFrameDots();
         if (busy || !hasResults) return;
         if (e.PropertyName is nameof(Search.SelectedCandidateIndex))
         {
@@ -63,6 +67,8 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        tracks = null;
+        InspectButton.IsEnabled = false;
         search.Candidates.Clear();
         search.PlayerPath = new();
         search.Strat = search.Macro = "";
@@ -80,12 +86,14 @@ public partial class MainWindow : Window
         ClearResult();
         Inspector.ScrollToTop();
         FileName.Text = name;
-        ImageJMap.Source = map.Bmp;
+        ImageJMap.Source = CollisionImage.ForDisplay(map.Bmp);
         search.CollisionMap = map.CollisionMap;
         if (map.hasPlayerStart) (search.StartX, search.StartY) = map.PlayerStart;
         if (map.hasWarp) (search.GoalX, search.GoalY) = map.Warp;
         Welcome.Visibility = Visibility.Collapsed;
-        MapHost.Visibility = Visibility.Visible;
+        MapHost.Visibility = ZoomTools.Visibility = Visibility.Visible;
+        viewport.Fit();
+        ApplyViewport();
         AlignmentButton.IsEnabled = RunButton.IsEnabled = true;
         if (!map.hasPlayerStart || !map.hasWarp)
             SetStatus("Check the start and goal before searching.");
@@ -139,6 +147,7 @@ public partial class MainWindow : Window
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        UpdateFrameDots();
         NodeCount.Text = long.TryParse(search.NodesVisited, out var count) ? count.ToString("N0") : search.NodesVisited;
         Duration.Text = $"{search.SearchElapsed.TotalSeconds:0.00} s";
         SolutionHint.Visibility = Visibility.Collapsed;
@@ -151,6 +160,7 @@ public partial class MainWindow : Window
             return false;
         }
         RoutePicker.Visibility = search.Candidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        InspectButton.IsEnabled = true;
         CopyMacroButton.IsEnabled = search.Macro.Length > 0;
         Inspector.ScrollToBottom();
         SetStatus(search.Candidates.Count == 1 ? "Route found" : $"{search.Candidates.Count} routes found", "GoalColor");
@@ -208,6 +218,30 @@ public partial class MainWindow : Window
         encoder.Save(stream);
     }
 
+    private void Inspect_Click(object sender, RoutedEventArgs e) => InspectRoute();
+
+    private void InspectRoute(Point? cursor = null)
+    {
+        if (busy || search.SelectedCandidateIndex < 0 || !hasResults) return;
+        if (search.Candidates.Any(c => c.Inputs.Length + 1 != c.Points.Count))
+        {
+            SetStatus("Cannot inspect an incomplete replay. Run the search again.", "ErrorColor");
+            return;
+        }
+        tracks ??= search.Candidates.Select(candidate => new FrameTrack(candidate)).ToArray();
+        if (cursor is Point location)
+        {
+            var track = tracks[search.SelectedCandidateIndex];
+            track.Seek(track.NearestFrame(track.Points, location));
+        }
+        var inspector = new FrameInspector(tracks, search.SelectedCandidateIndex, FileName.Text, ImageJMap.Source)
+        {
+            Owner = this
+        };
+        inspector.ShowDialog();
+        search.SelectedCandidateIndex = inspector.SelectedTrack;
+    }
+
     private void OpenAlignment_Click(object sender, RoutedEventArgs e)
     {
         if (!ValidStart())
@@ -225,16 +259,146 @@ public partial class MainWindow : Window
             sender == HeuristicView ? VisualizeSearch.heuristicMap : null;
     }
 
-    private void ImageJMap_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void UpdateFrameDots()
     {
-        var point = e.GetPosition(ImageJMap);
-        (search.StartX, search.StartY) = ((int)point.X, point.Y);
+        FrameDots.Data = null;
+        if (viewport.Scale < 4 || search.PlayerPath.Count == 0) return;
+        double unit = 1 / viewport.Scale;
+        var dots = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var context = dots.Open())
+        {
+            double r = 2.5 * unit;
+            foreach (Point p in search.PlayerPath)
+            {
+                context.BeginFigure(new Point(p.X - r, p.Y - r), true, true);
+                context.LineTo(new Point(p.X + r, p.Y - r), true, false);
+                context.LineTo(new Point(p.X + r, p.Y + r), true, false);
+                context.LineTo(new Point(p.X - r, p.Y + r), true, false);
+            }
+        }
+        dots.Freeze();
+        FrameDots.StrokeThickness = unit;
+        FrameDots.Data = dots;
     }
 
-    private void ImageJMap_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    private void ApplyTransform()
     {
-        var point = e.GetPosition(ImageJMap);
-        (search.GoalX, search.GoalY) = ((int)point.X, (int)point.Y);
+        MapLayers.RenderTransform = new MatrixTransform(viewport.Transform);
+        UpdateProbe(Mouse.GetPosition(MapHost));
+    }
+
+    private void ApplyViewport()
+    {
+        ApplyTransform();
+        double unit = 1 / viewport.Scale;
+        UpdateFrameDots();
+        SolutionPath.StrokeThickness = 2 * unit;
+        StartCircle.RadiusX = StartCircle.RadiusY = 6 * unit;
+        StartMarker.StrokeThickness = 1.5 * unit;
+        GoalMarker.RenderTransform = new ScaleTransform(unit, unit);
+        ScaleLabel.Text = $"{viewport.Scale * 100:0}%";
+        ZoomOut.IsEnabled = FitMap.IsEnabled = !viewport.IsFit;
+        ZoomIn.IsEnabled = viewport.CanZoomIn;
+    }
+
+    private void MapResized(object sender, SizeChangedEventArgs e)
+    {
+        viewport.Resize(e.NewSize);
+        ApplyViewport();
+    }
+
+    private void Zoom_Click(object sender, RoutedEventArgs e)
+    {
+        viewport.Zoom(viewport.Center, sender == ZoomIn);
+        ApplyViewport();
+    }
+
+    private void Fit_Click(object sender, RoutedEventArgs e)
+    {
+        viewport.Fit();
+        ApplyViewport();
+    }
+
+    private void MapWheel(object sender, MouseWheelEventArgs e)
+    {
+        viewport.Zoom(e.GetPosition(MapHost), e.Delta > 0);
+        ApplyViewport();
+        e.Handled = true;
+    }
+
+    private static bool InsideMap(Point p) => p.X >= 0 && p.X < Map.WIDTH && p.Y >= 0 && p.Y < Map.HEIGHT;
+
+    private void MapDown(object sender, MouseButtonEventArgs e)
+    {
+        Point cursor = e.GetPosition(MapHost);
+        if (panStart != null) return;
+        if (e.ChangedButton == MouseButton.Middle ||
+            (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Shift))
+        {
+            if (!viewport.IsFit && MapHost.CaptureMouse())
+            {
+                panStart = cursor;
+                MapHost.Cursor = Cursors.ScrollAll;
+            }
+            e.Handled = true;
+            return;
+        }
+        var point = viewport.ToMap(cursor);
+        if (!InsideMap(point)) return;
+        if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            InspectRoute(point - new Vector(.5, .5));
+            return;
+        }
+        if (e.ChangedButton == MouseButton.Left)
+            (search.StartX, search.StartY) = ((int)point.X, point.Y);
+        else if (e.ChangedButton == MouseButton.Right)
+            (search.GoalX, search.GoalY) = ((int)point.X, (int)point.Y);
+    }
+
+    private void MapUp(object sender, MouseButtonEventArgs e)
+    {
+        if (MapHost.IsMouseCaptured) MapHost.ReleaseMouseCapture();
+    }
+
+    private void EndPan(object sender, MouseEventArgs e)
+    {
+        panStart = null;
+        MapHost.Cursor = null;
+        UpdateProbe(e.GetPosition(MapHost));
+    }
+
+    private void MapMove(object sender, MouseEventArgs e)
+    {
+        var cursor = e.GetPosition(MapHost);
+        if (panStart is Point start)
+        {
+            viewport.Pan(cursor - start);
+            panStart = cursor;
+            ApplyTransform();
+        }
+        else UpdateProbe(cursor);
+    }
+
+    private void MapLeave(object sender, MouseEventArgs e) => UpdateProbe(e.GetPosition(MapHost));
+
+    private void UpdateProbe(Point cursor)
+    {
+        var p = viewport.ToMap(cursor);
+        bool visible = MapHost.IsMouseOver && InsideMap(p);
+        Probe.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        ClickLegend.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        if (!visible) return;
+        int x = (int)p.X, y = (int)p.Y;
+        var kind = search.CollisionMap.GetHighestPriorityCollisionType(x, y, false);
+        PixelLabel.Text = $"X {x,3}  Y {y,3}";
+        CellLabel.Text = kind == CollisionType.None ? "Free" : kind.ToString();
+        CellLabel.Foreground = (Brush)FindResource(kind switch
+        {
+            CollisionType.Killer => "ErrorColor", CollisionType.None => "StartColor",
+            CollisionType.Solid => "Muted", _ => "Direction"
+        });
     }
 
     private void CopyMacroButton_Click(object sender, RoutedEventArgs e)

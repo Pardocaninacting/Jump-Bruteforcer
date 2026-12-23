@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using Jump_Bruteforcer.UI;
 
 namespace Jump_Bruteforcer.Precision;
 
@@ -9,6 +10,7 @@ public partial class AlignmentWindow : Window
     private readonly CollisionMap map;
     private CancellationTokenSource? running;
     private string timings = "", macro = "";
+    private FrameTrack? track;
 
     internal AlignmentWindow(CollisionMap map, int x, double start)
     {
@@ -43,6 +45,8 @@ public partial class AlignmentWindow : Window
         SolveButton.IsEnabled = valid && int.TryParse(XBox.Text, out _);
         Status.Text = "Enter a known start Y and an exact target on the same floor.";
         Timing.ItemsSource = null;
+        track = null;
+        InspectButton.IsEnabled = false;
         Notation.Clear();
         CopySteps.IsEnabled = CopyMacro.IsEnabled = false;
         timings = macro = "";
@@ -78,6 +82,8 @@ public partial class AlignmentWindow : Window
                 $"{result.Jumps.Count} {unit}    ·    {result.Inputs.Count} frames to rest    ·    Verified";
             Timing.ItemsSource = result.Jumps;
             Notation.Text = result.Notation(restOnly);
+            track = new FrameTrack(result, x, new AlignmentColumn(map, x, start, target), Notation.Text);
+            InspectButton.IsEnabled = true;
             macro = SearchOutput.GetMacro(result.Inputs);
             var text = new StringBuilder()
                 .AppendLine($"X={x}   Y={AlignmentSolver.FormatY(start)} → {AlignmentSolver.FormatY(target)}")
@@ -96,6 +102,12 @@ public partial class AlignmentWindow : Window
             Fields.IsEnabled = RestOnly.IsEnabled = SolveButton.IsEnabled = true;
             CancelButton.IsEnabled = false;
         }
+    }
+
+    private void Inspect_Click(object sender, RoutedEventArgs e)
+    {
+        if (track == null || running != null) return;
+        new FrameInspector(new[] { track }, 0, Title) { Owner = this }.ShowDialog();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => running?.Cancel();

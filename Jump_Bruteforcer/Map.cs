@@ -72,7 +72,8 @@ namespace Jump_Bruteforcer
             foreach (Object o in query)
             {
                 BitmapSource img = toImage[o.ObjectType];
-                Rect rect = new Rect(o.X - 5, o.Y - 8, img.Width, img.Height);
+                // Match the hitbox grid exactly. DPI-scaled sizes blend pixels at overlapping sprite edges.
+                Rect rect = new Rect(o.X - 5, o.Y - 8, img.PixelWidth, img.PixelHeight);
                 drawingGroup.Children.Add(new ImageDrawing(img, rect));
                 
             }

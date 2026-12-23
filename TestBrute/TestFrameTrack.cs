@@ -1,0 +1,88 @@
+using Jump_Bruteforcer;
+using Jump_Bruteforcer.UI;
+using System.Windows;
+using static Jump_Bruteforcer.Input;
+
+namespace TestBrute;
+
+public class TestFrameTrack
+{
+    [Fact]
+    public void InspectingRepeatedPositionsPrefersTheCurrentVisit()
+    {
+        var points = new[] { new Point(1, 2), new Point(4, 2), new Point(1, 2), new Point(1, 3) };
+        var track = new FrameTrack(new Input[3], points, "");
+        Assert.Equal(0, track.NearestFrame(points, new Point(1, 2)));
+        track.Seek(3);
+        Assert.Equal(2, track.NearestFrame(points, new Point(1, 2)));
+        Assert.Equal(1, track.NearestFrame(points, new Point(3.9, 2)));
+    }
+
+    [Fact]
+    public void FrameEntryAcceptsOffsetsAndRejectsInvalidDestinations()
+    {
+        var track = new FrameTrack(new Input[100], new Point[101], "");
+        track.Seek(90);
+        foreach (var (text, expected) in new[] { ("0", 0), ("F092", 92), (" f33 ", 33), ("+10", 100), ("-90", 0) })
+        {
+            Assert.True(track.TryResolveFrame(text, out int frame));
+            Assert.Equal(expected, frame);
+        }
+        foreach (string text in new[] { "101", "-91", "+11", "F-2", "3.1", "", "+2147483647" })
+            Assert.False(track.TryResolveFrame(text, out _));
+        Assert.Equal(90, track.Frame);
+    }
+
+    [Fact]
+    public void EventNavigationSkipsTheCurrentMatchAndCountsOnlyPastOrCurrentEvents()
+    {
+        var track = new FrameTrack(new[] { Jump, Neutral, Release, Neutral }, new Point[5], "");
+        var expected = new[] { (0, 0, 1), (1, 0, 3), (1, 1, 3), (2, 1, 0), (2, 3, 0) };
+        for (int i = 0; i < expected.Length; i++)
+        {
+            track.Seek(i);
+            Assert.Equal(expected[i], (track.EventsReached, track.Next(-1), track.Next(1)));
+        }
+    }
+
+    [Fact]
+    public void ZeroIsTheInitialStateAndEachInputNeedsAnEndPoint()
+    {
+        var points = new[] { new Point(385, 343) };
+        var track = new FrameTrack(Array.Empty<Input>(), points, "");
+        track.Seek(100);
+        Assert.Equal(0, track.Frame);
+        Assert.Equal(Neutral, track.Keys(0));
+        Assert.Empty(track.Events);
+        Assert.Equal(4, track.Lanes.Length);
+        Assert.Equal(0, track.Next(1));
+        Assert.Throws<ArgumentException>(() => new FrameTrack(new[] { Jump }, points, ""));
+    }
+
+    [Fact]
+    public void FilteringPreservesTheCursorAndIncludesSimultaneousFlags()
+    {
+        var keys = new[] { Right | Jump | Release, Right, Right, Release | NudgeLeft, Neutral, Jump };
+        var track = new FrameTrack(keys, new Point[keys.Length + 1], "");
+        Assert.Equal(new[] { 1, 4, 6 }, track.Events);
+        Assert.Equal(keys[0], track.Keys(1));
+        Assert.Equal(new[] { Left, Right, Jump, Release, NudgeLeft, NudgeRight }, track.Lanes);
+        track.Seek(4);
+        Assert.Equal(1, track.Next(-1));
+        Assert.Equal(6, track.Next(1));
+        track.SetFilter(FrameFilter.Both);
+        Assert.Equal(4, track.Frame);
+        Assert.Equal(new[] { 1 }, track.Events);
+        Assert.Equal(0, track.Next(1));
+        track.SetFilter(FrameFilter.Release);
+        Assert.Equal(new[] { 1, 4 }, track.Events);
+        track.SetFilter(FrameFilter.Press);
+        Assert.Equal(new[] { 1, 6 }, track.Events);
+        track.SetFilter(FrameFilter.Change);
+        Assert.Equal(new[] { 1, 2, 4, 5, 6 }, track.Events);
+        track.Seek(-1);
+        Assert.Equal(0, track.Frame);
+        track.Seek(100);
+        Assert.Equal(keys.Length, track.Frame);
+    }
+}

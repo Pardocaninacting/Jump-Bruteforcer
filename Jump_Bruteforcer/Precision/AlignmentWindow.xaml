@@ -57,12 +57,13 @@
         <Border Grid.Row="2" Style="{StaticResource Section}" Padding="24,14" BorderThickness="0,1,0,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Button x:Name="InspectButton" Content="Inspect frames" Margin="0,0,8,0" IsEnabled="False" Click="Inspect_Click"/>
                     <Button x:Name="CopySteps" Content="Copy timings" IsEnabled="False" Click="Copy_Click"/>
                     <Button x:Name="CopyMacro" Content="Copy macro" IsEnabled="False" Click="Copy_Click" Margin="8,0"/>
                     <Button Content="Close" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                           Text="Frame 1 is the first press. Early means jumping before settling. Wait through the final end frame."/>
+                           Text="Early = press before settling. Wait through the last end frame."/>
             </DockPanel>
         </Border>
     </Grid>

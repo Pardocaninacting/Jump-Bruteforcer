@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows.Media;
 
 namespace Jump_Bruteforcer
@@ -38,6 +39,8 @@ namespace Jump_Bruteforcer
         public string Macro { get; }
         public string Strat { get; }
         public PointCollection Points { get; }
+        // Input i produces Points[i + 1]. Keep the actual flags, including simultaneous events.
+        internal ImmutableArray<Input> Inputs { get; init; } = ImmutableArray<Input>.Empty;
         /// <summary>The positions visited, used to tell two spellings of one route apart.</summary>
         public string Fingerprint { get; }
         /// <summary>The vertical structure, which is what makes two solutions different routes.</summary>
