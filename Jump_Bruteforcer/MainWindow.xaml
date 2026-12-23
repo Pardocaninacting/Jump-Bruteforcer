@@ -81,7 +81,9 @@
                   DisplayMemberPath="Label" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}"
                   ToolTip="The equally short solutions that were collected. Pick one to show its notation, macro and path."/>
 
-        <ScrollViewer Canvas.Left="872"  Canvas.Top="190" Height="458"  Width="256" Content="{Binding Strat}" HorizontalScrollBarVisibility="Auto" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto"/>
+        <Button Content="Precise Y alignment…" Canvas.Left="870" Canvas.Top="190" Width="256" Height="25"
+                Click="OpenAlignment_Click" ToolTip="Find the fewest jumps to stand at an exact Y on the current map. Uses independent float32 physics."/>
+        <ScrollViewer Canvas.Left="872" Canvas.Top="222" Height="426" Width="256" Content="{Binding Strat}" HorizontalScrollBarVisibility="Auto" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto"/>
         <Button x:Name="CopyMacroButton" Content="Copy Macro" Canvas.Left="1060" Canvas.Top="10" Click="CopyMacroButton_Click"/>
         <Button Content="Bruteforce Project" Height="19" Canvas.Left="870" Canvas.Top="61" Width="100" Click="BruteforceProjectButton_Click"/>
     </Canvas>

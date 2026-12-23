@@ -10,6 +10,7 @@
     <UseWPF>True</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <StartupObject>Jump_Bruteforcer.App</StartupObject>
+    <DefaultItemExcludes>$(DefaultItemExcludes);_dev\**;research\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

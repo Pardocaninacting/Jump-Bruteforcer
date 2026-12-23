@@ -4,3 +4,7 @@ TestBrute/obj
 bin/
 obj/
 _dev/
+*.csproj.user
+/research/
+/TestBrute/jmaps/high_precision/
+*.jrec

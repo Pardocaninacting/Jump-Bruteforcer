@@ -163,6 +163,16 @@ namespace Jump_Bruteforcer
             Topmost = false;
         }
 
+        private void OpenAlignment_Click(object sender, RoutedEventArgs e)
+        {
+            if (ImageJMap.Source == null)
+            {
+                MessageBox.Show(this, "Import a map and select a position on a solid floor first.", "Precise Y alignment");
+                return;
+            }
+            new Precision.AlignmentWindow(s.CollisionMap, s.StartX, s.StartY) { Owner = this }.ShowDialog();
+        }
+
         private void ButtonToggleHeatmap_Click(object sender, RoutedEventArgs e)
         {
             heatMapIndex = (heatMapIndex + 1) % 3;

@@ -21,6 +21,27 @@ Tick 'Another equal solution' to shuffle which of the equally good parents claim
 The bruteforcer supports solids, playerkillers, water (1, 2, & 3), platforms, vines, and gravity flippers.
 Notable unsupported objects include anything dynamic (jump refreshers, apple animations, etc.).
 
+## Precise Y alignment
+
+Import a map, choose a position on a block and click **Precise Y alignment…**.
+Enter the fixed X, the full starting Y and the target Y. A fractional target such as
+`0.49` uses the integer part of the starting Y. Check the displayed float32 values
+before searching. A rounded in-game readout may represent several different starts.
+
+**Find fewest jumps** minimizes presses first, then frames. The player must start and
+finish at rest on the same solid floor. Each jump has one press and one release, including
+same-frame taps. The default allows double jumps and jumping as soon as the floor is
+within reach. **Single jumps only** waits for a stable landing before every press.
+For example, with free rows 268–343, X=385, start Y=343.4 and target Y=343.489990234375,
+press on frames 1 and 6, release on 2 and 10, and wait through frame 33.
+
+The dialog uses a separate normal-gravity, float32 vertical simulation. It reads the
+map's column, treats killers and warps as route-ending, and excludes water, platforms,
+vines and gravity switches in the jump area. It assumes static geometry and zero
+initial speed. The main search retains its existing physics and settings.
+**Copy timings** includes the exact end height of each segment. **Copy Macro** uses
+the main emulator format. Replay precision depends on the game's physics.
+
 ## Performance
 Measured on the maps in `TestBrute/jmaps`, against the state of the search before the optimisation pass:
 

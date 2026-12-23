@@ -1,0 +1,109 @@
+using System.Globalization;
+using System.Text;
+using System.Windows;
+
+namespace Jump_Bruteforcer.Precision;
+
+public partial class AlignmentWindow : Window
+{
+    private readonly CollisionMap map;
+    private CancellationTokenSource? running;
+    private string timings = "", macro = "";
+
+    internal AlignmentWindow(CollisionMap map, int x, double start)
+    {
+        this.map = map;
+        InitializeComponent();
+        XBox.Text = x.ToString(CultureInfo.InvariantCulture);
+        StartBox.Text = start.ToString("R", CultureInfo.InvariantCulture);
+        Loaded += (_, _) => TargetBox.Focus();
+        Closed += (_, _) => running?.Cancel();
+    }
+
+    internal static bool ParseY(string startText, string targetText, out float start, out float target)
+    {
+        start = target = float.NaN;
+        if (!double.TryParse(startText, NumberStyles.Float, CultureInfo.InvariantCulture, out double a) ||
+            !double.TryParse(targetText, NumberStyles.Float, CultureInfo.InvariantCulture, out double b))
+            return false;
+        start = (float)a;
+        if (b >= 0 && b < 1) b += Math.Floor(a);
+        target = (float)b;
+        return float.IsFinite(start) && float.IsFinite(target);
+    }
+
+    private void Changed(object sender, RoutedEventArgs e)
+    {
+        if (Actual == null) return;
+        bool valid = ParseY(StartBox.Text, TargetBox.Text, out float start, out float target);
+        Actual.Text = valid
+            ? $"Float32     {AlignmentSolver.FormatY(start)}  →  {AlignmentSolver.FormatY(target)}"
+            : "Use a decimal point. A target below 1 is added to the integer part of the start Y.";
+        SolveButton.IsEnabled = valid && int.TryParse(XBox.Text, out _);
+        Status.Text = "Enter a known start Y and an exact target on the same floor.";
+        Timing.ItemsSource = null;
+        Notation.Clear();
+        CopySteps.IsEnabled = CopyMacro.IsEnabled = false;
+        timings = macro = "";
+    }
+
+    private async void Solve_Click(object sender, RoutedEventArgs e)
+    {
+        if (running != null || !int.TryParse(XBox.Text, out int x) ||
+            !ParseY(StartBox.Text, TargetBox.Text, out float start, out float target)) return;
+        bool restOnly = RestOnly.IsChecked == true;
+        Changed(sender, e);
+        Fields.IsEnabled = RestOnly.IsEnabled = SolveButton.IsEnabled = false;
+        CancelButton.IsEnabled = true;
+        using var request = new CancellationTokenSource();
+        running = request;
+        var progress = new Progress<AlignmentProgress>(p =>
+        {
+            if (running == request && !request.IsCancellationRequested)
+                Status.Text = $"Trying {p.Presses} jumps    ·    {p.Explored:N0} launch heights explored";
+        });
+        try
+        {
+            var result = await Task.Run(() =>
+                AlignmentSolver.Solve(map, x, start, target, restOnly, request.Token, progress));
+            request.Token.ThrowIfCancellationRequested();
+            if (result == null)
+            {
+                Status.Text = "No route with these settings.";
+                return;
+            }
+            Status.Text = result.Jumps.Count == 0 ? "Already at the exact target." :
+                $"{result.Jumps.Count} jumps    ·    {result.Inputs.Count} frames to rest    ·    Verified";
+            Timing.ItemsSource = result.Jumps;
+            Notation.Text = result.Notation(restOnly);
+            macro = SearchOutput.GetMacro(result.Inputs);
+            var text = new StringBuilder()
+                .AppendLine($"X={x}   Y={AlignmentSolver.FormatY(start)} → {AlignmentSolver.FormatY(target)}")
+                .AppendLine(Notation.Text).AppendLine("Jump\tLaunch\tPress\tRelease\tEnd\tY");
+            foreach (var j in result.Jumps)
+                text.AppendLine($"{j.Number}\t{j.Kind}\t{j.Press}\t{j.Release}\t{j.End}\t{j.ExactEndY}");
+            timings = text.ToString();
+            CopySteps.IsEnabled = true;
+            CopyMacro.IsEnabled = macro.Length > 0;
+        }
+        catch (OperationCanceledException) { Status.Text = "Search canceled."; }
+        catch (Exception ex) { Status.Text = ex.Message; }
+        finally
+        {
+            running = null;
+            Fields.IsEnabled = RestOnly.IsEnabled = SolveButton.IsEnabled = true;
+            CancelButton.IsEnabled = false;
+        }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => running?.Cancel();
+
+    private void Copy_Click(object sender, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(sender == CopyMacro ? macro : timings); }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            MessageBox.Show(this, "The clipboard is busy. Please try again.");
+        }
+    }
+}
