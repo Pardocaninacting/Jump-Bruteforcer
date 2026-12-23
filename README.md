@@ -8,15 +8,21 @@ https://github.com/namelessiw/Jump-Bruteforcer/assets/33900090/5dec5ee6-e012-4ca
 
 This is an example of using the bruteforcer on [Decession](https://delicious-fruit.com/ratings/game_details.php?id=19802). The map is not an exact reproduction of the normal game visuals. 
 Instead, it is a transformation of the original visuals, the way it would look to a player shrunk from the normal size of 11X21 pixels down to 1 pixel.
-Click 'Import Map' and select a jmap, cmap, or gm82 instances.txt file to start. You can left click to set the start and right click to set the goal.
-Or you can type the coordinates into the textboxes.
-Then you can click 'Start search' and get up and grab a cup of coffee. Hopefully it will be done when you get back.
-You can right click the inputs list to copy it to the clipboard.
-Tick 'Disable cactus' before starting a search to forbid strats that release the jump key more than once per press.
-Tick 'Allow A/D (d-trick)' to let the search nudge the kid one pixel sideways with A or D while it stands on a block or platform. Only some engines have that mechanic; the dropdown beside it decides how much the search has to gain from an A/D frame.
-Tick 'Optimal mode' to guarantee the shortest input sequence: the search first finds a solution as fast as it can, then sweeps the state space layer by layer inside that bound. It is roughly twice as slow as the default search, which is very fast but can be a couple of frames off on large screens.
-Tick 'Prefer concise notation' to have Optimal mode return the shortest sequence written in the fewest input changes. It costs no frames and drops gratuitous cactus releases and back and forth walking.
-Tick 'Another equal solution' to shuffle which of the equally good parents claims each state. Pressing 'Start Search' again then returns a different solution of the same length, which is how you collect several equally fast routes and pick the one that is easiest to play.
+
+1. Choose **Import map** and open a JMAP, CMAP or GM82 `instances.txt` file.
+2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
+3. Choose **Start search**. Switch between **Map**, **Visits** (states explored) and **Heuristic** (estimated distance to the goal). The status bar shows visited nodes and elapsed search time.
+4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Editing a route or changing maps clears the previous result.
+
+### Search options
+
+- **Optimal mode** runs a layered search after A* to guarantee the shortest input sequence. It can take longer on large maps.
+- **Prefer concise notation** removes unnecessary direction inputs. Optimal mode also favors fewer input changes at the same frame count.
+- **Disable cactus** allows at most one jump release per press.
+- **Allow A/D (d-trick)** permits a one-pixel nudge on a block or platform in engines that support it. The cost setting applies to the default search. Optimal mode minimizes frames.
+- **Collect alternative routes** lists distinct jump patterns. Choose a route to update the path, notation and macro together. A positive frame delta shows the cost over the shortest route found.
+
+Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`.
 
 The bruteforcer supports solids, playerkillers, water (1, 2, & 3), platforms, vines, and gravity flippers.
 Notable unsupported objects include anything dynamic (jump refreshers, apple animations, etc.).
@@ -39,7 +45,7 @@ The dialog uses a separate normal-gravity, float32 vertical simulation. It reads
 map's column, treats killers and warps as route-ending, and excludes water, platforms,
 vines and gravity switches in the jump area. It assumes static geometry and zero
 initial speed. The main search retains its existing physics and settings.
-**Copy timings** includes the exact end height of each segment. **Copy Macro** uses
+**Copy timings** includes the exact end height of each segment. **Copy macro** uses
 the main emulator format. Replay precision depends on the game's physics.
 
 ## Performance

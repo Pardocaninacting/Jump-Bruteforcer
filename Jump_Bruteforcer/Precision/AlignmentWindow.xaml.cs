@@ -14,6 +14,7 @@ public partial class AlignmentWindow : Window
     {
         this.map = map;
         InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         XBox.Text = x.ToString(CultureInfo.InvariantCulture);
         StartBox.Text = start.ToString("R", CultureInfo.InvariantCulture);
         Loaded += (_, _) => TargetBox.Focus();
@@ -34,7 +35,7 @@ public partial class AlignmentWindow : Window
 
     private void Changed(object sender, RoutedEventArgs e)
     {
-        if (Actual == null) return;
+        if (CopyMacro == null) return;
         bool valid = ParseY(StartBox.Text, TargetBox.Text, out float start, out float target);
         Actual.Text = valid
             ? $"Float32     {AlignmentSolver.FormatY(start)}  →  {AlignmentSolver.FormatY(target)}"
@@ -72,8 +73,9 @@ public partial class AlignmentWindow : Window
                 Status.Text = "No route with these settings.";
                 return;
             }
+            string unit = result.Jumps.Count == 1 ? "jump" : "jumps";
             Status.Text = result.Jumps.Count == 0 ? "Already at the exact target." :
-                $"{result.Jumps.Count} jumps    ·    {result.Inputs.Count} frames to rest    ·    Verified";
+                $"{result.Jumps.Count} {unit}    ·    {result.Inputs.Count} frames to rest    ·    Verified";
             Timing.ItemsSource = result.Jumps;
             Notation.Text = result.Notation(restOnly);
             macro = SearchOutput.GetMacro(result.Inputs);

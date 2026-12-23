@@ -1,84 +1,69 @@
 <Window x:Class="Jump_Bruteforcer.Precision.AlignmentWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Precise Y alignment" WindowStartupLocation="CenterOwner"
-        Width="770" Height="615" MinWidth="710" MinHeight="540"
-        Background="#F4F6F9" Foreground="#193247" FontSize="14">
-    <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="13,6"/>
-            <Setter Property="MinWidth" Value="85"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="7,5"/>
-            <Setter Property="BorderBrush" Value="#ACBAC9"/>
-            <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="FontSize" Value="15"/>
-        </Style>
-    </Window.Resources>
-    <Grid Margin="22,16">
+        Style="{StaticResource WorkbenchWindow}" Title="Precise Y alignment" WindowStartupLocation="CenterOwner"
+        Width="800" Height="660" MinWidth="710" MinHeight="566">
+    <Grid Background="{StaticResource Inset}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="Precise Y alignment" FontSize="22" FontWeight="SemiBold"/>
-            <TextBlock Text="Fixed X   ·   Solid floor   ·   Normal gravity   ·   Float32   ·   No cactus or A/D"
-                       Margin="0,3,0,13" Foreground="#49657A"/>
-        </StackPanel>
-        <Grid Grid.Row="1" x:Name="Fields">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="90"/><ColumnDefinition/><ColumnDefinition/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,10,0">
-                <TextBlock Text="X" Margin="0,0,0,5"/>
-                <TextBox x:Name="XBox" TextChanged="Changed"/>
+        <Border Style="{StaticResource Section}" Padding="24,18">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Heading}" FontSize="20" Text="Precise Y alignment"/>
+                <TextBlock Style="{StaticResource Caption}" Text="Stay at one X on a solid floor with normal gravity. Cactus and A/D are disabled." Margin="0,4,0,16"/>
+                <Grid x:Name="Fields">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Caption}" Text="Fixed X" Margin="0,0,0,6"/>
+                        <TextBox x:Name="XBox" TextChanged="Changed" AutomationProperties.Name="Fixed X"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Caption}" Text="Start Y at rest" Margin="0,0,0,6"/>
+                        <TextBox x:Name="StartBox" TextChanged="Changed" AutomationProperties.Name="Start Y"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Style="{StaticResource Caption}" Text="Target Y or fractional ya" Margin="0,0,0,6"/>
+                        <TextBox x:Name="TargetBox" TextChanged="Changed" AutomationProperties.Name="Target Y or fractional ya"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="Actual" Margin="0,8,0,16" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button Content="Cancel" x:Name="CancelButton" IsEnabled="False" Click="Cancel_Click" Margin="0,0,8,0"/>
+                        <Button Content="Find fewest jumps" x:Name="SolveButton" IsDefault="True" Style="{StaticResource Primary}" Click="Solve_Click"/>
+                    </StackPanel>
+                    <CheckBox x:Name="RestOnly" VerticalAlignment="Center" Content="Single jumps only · settle after each jump"
+                              Checked="Changed" Unchecked="Changed"/>
+                </DockPanel>
             </StackPanel>
-            <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                <TextBlock Text="Start Y (at rest)" Margin="0,0,0,5"/>
-                <TextBox x:Name="StartBox" TextChanged="Changed"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Target Y or fractional ya" Margin="0,0,0,5"/>
-                <TextBox x:Name="TargetBox" TextChanged="Changed"/>
-            </StackPanel>
+        </Border>
+        <Grid Grid.Row="1" Margin="24,16">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+            <TextBlock x:Name="Status" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <TextBox Grid.Row="1" x:Name="Notation" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="76" MinHeight="36"
+                     Background="{StaticResource Surface}" VerticalScrollBarVisibility="Auto" Margin="0,10,0,12" AutomationProperties.Name="Jump sequence"/>
+            <DataGrid Grid.Row="2" x:Name="Timing" IsReadOnly="True" AutoGenerateColumns="False"
+                      CanUserSortColumns="False" CanUserReorderColumns="False" AutomationProperties.Name="Jump timings">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="44"/>
+                    <DataGridTextColumn Header="Launch" Binding="{Binding Kind}" Width="94"/>
+                    <DataGridTextColumn Header="Press" Binding="{Binding Press}" Width="72"/>
+                    <DataGridTextColumn Header="Release" Binding="{Binding Release}" Width="82"/>
+                    <DataGridTextColumn Header="End frame" Binding="{Binding End}" Width="98"/>
+                    <DataGridTextColumn Header="Y at end of segment" Binding="{Binding ExactEndY}" Width="*" MinWidth="240"/>
+                </DataGrid.Columns>
+            </DataGrid>
         </Grid>
-        <TextBlock Grid.Row="2" x:Name="Actual" Margin="0,6,0,12" Foreground="#415F75" TextWrapping="Wrap"/>
-        <DockPanel Grid.Row="3">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                <Button Content="Cancel" x:Name="CancelButton" IsEnabled="False" Click="Cancel_Click" Margin="0,0,8,0"/>
-                <Button Content="Find fewest jumps" x:Name="SolveButton" IsDefault="True" Background="#08685D"
-                        BorderBrush="#08685D" Foreground="White" Click="Solve_Click"/>
-            </StackPanel>
-            <CheckBox x:Name="RestOnly" VerticalAlignment="Center" Content="Single jumps only • settle after each jump"
-                      Checked="Changed" Unchecked="Changed"/>
-        </DockPanel>
-        <TextBlock Grid.Row="4" x:Name="Status" FontWeight="SemiBold" Margin="0,14,0,6" TextWrapping="Wrap"/>
-        <TextBox Grid.Row="5" x:Name="Notation" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="80"
-                 MinHeight="38" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
-        <DataGrid Grid.Row="6" x:Name="Timing" IsReadOnly="True" AutoGenerateColumns="False"
-                  CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="28" ColumnHeaderHeight="30"
-                  BorderBrush="#CBD5E0" HeadersVisibility="Column" GridLinesVisibility="None"
-                  AlternatingRowBackground="#F1F6F8" Background="White">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="40"/>
-                <DataGridTextColumn Header="Launch" Binding="{Binding Kind}" Width="90"/>
-                <DataGridTextColumn Header="Press" Binding="{Binding Press}" Width="72"/>
-                <DataGridTextColumn Header="Release" Binding="{Binding Release}" Width="82"/>
-                <DataGridTextColumn Header="End frame" Binding="{Binding End}" Width="92"/>
-                <DataGridTextColumn Header="Y at end of segment" Binding="{Binding ExactEndY}" Width="*" MinWidth="240"/>
-            </DataGrid.Columns>
-        </DataGrid>
-        <StackPanel Grid.Row="7" Margin="0,10,0,0">
-            <TextBlock Foreground="#49657A" TextWrapping="Wrap" FontSize="13"
-                       Text="Frame 1 is the first press. Early = jump before settling. After the last release, wait until the final end frame. Copy Macro uses the same emulator format as the main search."/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button x:Name="CopySteps" Content="Copy timings" IsEnabled="False" Click="Copy_Click"/>
-                <Button x:Name="CopyMacro" Content="Copy Macro" IsEnabled="False" Click="Copy_Click" Margin="8,0"/>
-                <Button Content="Close" IsCancel="True"/>
-            </StackPanel>
-        </StackPanel>
+        <Border Grid.Row="2" Style="{StaticResource Section}" Padding="24,14" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Button x:Name="CopySteps" Content="Copy timings" IsEnabled="False" Click="Copy_Click"/>
+                    <Button x:Name="CopyMacro" Content="Copy macro" IsEnabled="False" Click="Copy_Click" Margin="8,0"/>
+                    <Button Content="Close" IsCancel="True"/>
+                </StackPanel>
+                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                           Text="Frame 1 is the first press. Early means jumping before settling. Wait through the final end frame."/>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

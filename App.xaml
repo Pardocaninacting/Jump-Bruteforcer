@@ -3,6 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="Jump_Bruteforcer/MainWindow.xaml">
     <Application.Resources>
-
+        <ResourceDictionary Source="Jump_Bruteforcer/UI/Workbench.xaml"/>
     </Application.Resources>
 </Application>

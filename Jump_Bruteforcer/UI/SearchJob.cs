@@ -1,0 +1,38 @@
+namespace Jump_Bruteforcer.UI;
+
+/// <summary>
+/// Keep the worker's WPF objects and candidate list separate from the bound model.
+/// The UI serializes runs because the engine shares input flags and heat maps.
+/// </summary>
+internal static class SearchJob
+{
+    public static Task<Search> RunAsync(Search source)
+    {
+        var start = (source.StartX, source.StartY);
+        var goal = (source.GoalX, source.GoalY);
+        var map = source.CollisionMap;
+        double speed = source.StartingVSpeed;
+        bool optimal = source.UseLayeredBfs, concise = source.PreferConcise;
+        bool noCactus = source.DisableCactus, collect = source.CollectEqualSolutions;
+        int penalty = source.NudgePenalty;
+
+        return Task.Run(() =>
+        {
+            var run = new Search(start, goal, map)
+            {
+                StartingVSpeed = speed,
+                DisableCactus = noCactus,
+                UseLayeredBfs = optimal,
+                PreferConcise = concise,
+                CollectEqualSolutions = collect,
+                NudgePenalty = penalty
+            };
+            run.RunAStar();
+            foreach (var candidate in run.Candidates) candidate.Points.Freeze();
+            if (!run.PlayerPath.IsFrozen) run.PlayerPath.Freeze();
+            VisualizeSearch.stateMap.Freeze();
+            VisualizeSearch.heuristicMap.Freeze();
+            return run;
+        });
+    }
+}
