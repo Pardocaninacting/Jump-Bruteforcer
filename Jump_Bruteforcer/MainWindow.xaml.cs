@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private FrameTrack[]? tracks;
     private readonly MapViewport viewport = new();
     private Point? panStart;
+    private MapSelection? selection;
+    private readonly record struct MapSelection(MouseButton Button, MapPick Raw, MapPick Pick, bool Snapped, bool Unavailable);
     private CancellationTokenSource? running;
 
     public MainWindow()
@@ -348,7 +350,10 @@ public partial class MainWindow : Window
         SolutionPath.StrokeThickness = 2 * unit;
         StartCircle.RadiusX = StartCircle.RadiusY = 6 * unit;
         StartMarker.StrokeThickness = 1.5 * unit;
+        PreviewStartCircle.RadiusX = PreviewStartCircle.RadiusY = 6 * unit;
+        PreviewStartMarker.StrokeThickness = 1.5 * unit;
         GoalMarker.RenderTransform = new ScaleTransform(unit, unit);
+        PreviewGoalMarker.RenderTransform = new ScaleTransform(unit, unit);
         ScaleLabel.Text = $"{viewport.Scale * 100:0}%";
         ZoomOut.IsEnabled = FitMap.IsEnabled = !viewport.IsFit;
         ZoomIn.IsEnabled = viewport.CanZoomIn;
@@ -379,10 +384,17 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private MapSelection CreateSelection(MouseButton button, MapPick raw)
+    {
+        if (button == MouseButton.Right) return new(button, raw, raw, false, false);
+        var snap = MapSnap.Start(search.CollisionMap, raw, SnapToFree.IsChecked == true);
+        return new(button, raw, snap.Pick, snap.Snapped, snap.Unavailable);
+    }
+
     private void MapDown(object sender, MouseButtonEventArgs e)
     {
         Point cursor = e.GetPosition(MapHost);
-        if (panStart != null) return;
+        if (panStart != null || selection != null) return;
         if (e.ChangedButton == MouseButton.Middle ||
             (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Shift))
         {
@@ -401,21 +413,60 @@ public partial class MainWindow : Window
             InspectRoute(viewport.ToMap(cursor) - new Vector(.5, .5));
             return;
         }
-        if (e.ChangedButton == MouseButton.Left && pick.ValidStart)
-            (search.StartX, search.StartY) = (pick.X, pick.StartY);
-        else if (e.ChangedButton == MouseButton.Right)
-            (search.GoalX, search.GoalY) = (pick.X, pick.GoalRow);
+        if (e.ChangedButton != MouseButton.Left && e.ChangedButton != MouseButton.Right) return;
+        if (e.ChangedButton == MouseButton.Left && !pick.ValidStart && SnapToFree.IsChecked != true) return;
+        if (!MapHost.CaptureMouse()) return;
+        selection = CreateSelection(e.ChangedButton, pick);
+        Keyboard.Focus(MapHost);
+        UpdateSelectionPreview();
+        e.Handled = true;
     }
 
     private void MapUp(object sender, MouseButtonEventArgs e)
     {
+        if (panStart != null)
+        {
+            if (MapHost.IsMouseCaptured) MapHost.ReleaseMouseCapture();
+            e.Handled = true;
+            return;
+        }
+        if (selection is not MapSelection drag || drag.Button != e.ChangedButton) return;
+        selection = null;
+        HideSelectionPreview();
         if (MapHost.IsMouseCaptured) MapHost.ReleaseMouseCapture();
+        if (drag.Button == MouseButton.Left)
+        {
+            (search.StartX, search.StartY) = (drag.Pick.X, drag.Pick.StartY);
+            string y = CoordinateText.Exact(drag.Pick.StartY);
+            if (drag.Snapped) SetStatus($"Start snapped to X {drag.Pick.X}, Y {y}", "StartColor");
+            else if (drag.Unavailable) SetStatus("No free start within 32 px. Original position kept.", "ErrorColor");
+            else SetStatus("Start set", "StartColor");
+        }
+        else
+        {
+            (search.GoalX, search.GoalY) = (drag.Pick.X, drag.Pick.GoalRow);
+            SetStatus($"Goal set to X {search.GoalX}, Y {search.GoalY}", "GoalColor");
+        }
+        UpdateProbe(e.GetPosition(MapHost));
+        e.Handled = true;
     }
 
-    private void EndPan(object sender, MouseEventArgs e)
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || selection == null) return;
+        selection = null;
+        HideSelectionPreview();
+        if (MapHost.IsMouseCaptured) MapHost.ReleaseMouseCapture();
+        UpdateProbe(Mouse.GetPosition(MapHost));
+        e.Handled = true;
+    }
+
+    private void EndMapInteraction(object sender, MouseEventArgs e)
     {
         panStart = null;
+        selection = null;
         MapHost.Cursor = null;
+        HideSelectionPreview();
         UpdateProbe(e.GetPosition(MapHost));
     }
 
@@ -428,33 +479,85 @@ public partial class MainWindow : Window
             panStart = cursor;
             ApplyTransform();
         }
+        else if (selection is MapSelection drag && viewport.Pick(cursor) is MapPick pick)
+        {
+            selection = CreateSelection(drag.Button, pick);
+            UpdateSelectionPreview();
+        }
         else UpdateProbe(cursor);
     }
 
     private void MapLeave(object sender, MouseEventArgs e) => UpdateProbe(e.GetPosition(MapHost));
 
+    private void SnapOption_Click(object sender, RoutedEventArgs e)
+    {
+        if (selection is MapSelection drag)
+        {
+            selection = CreateSelection(drag.Button, drag.Raw);
+            UpdateSelectionPreview();
+        }
+        else UpdateProbe(Mouse.GetPosition(MapHost));
+    }
+
+    private void HideSelectionPreview()
+    {
+        PreviewStartMarker.Visibility = PreviewGoalMarker.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateSelectionPreview()
+    {
+        if (selection is not MapSelection drag) return;
+        bool start = drag.Button == MouseButton.Left;
+        PreviewStartMarker.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
+        PreviewGoalMarker.Visibility = start ? Visibility.Collapsed : Visibility.Visible;
+        if (start) PreviewStartCircle.Center = new Point(drag.Pick.X, drag.Pick.StartY);
+        else
+        {
+            Canvas.SetLeft(PreviewGoalMarker, drag.Pick.X);
+            Canvas.SetTop(PreviewGoalMarker, drag.Pick.GoalRow);
+        }
+        UpdateProbe(Mouse.GetPosition(MapHost));
+    }
+
     private void UpdateProbe(Point cursor)
     {
         var hit = viewport.Pick(cursor);
-        bool visible = MapHost.IsMouseOver && hit.HasValue;
+        bool visible = (MapHost.IsMouseOver || selection != null) && hit.HasValue;
         Probe.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         ClickLegend.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
-        if (!visible || hit is not MapPick pick) return;
-        PixelLabel.Text = $"X {pick.X,3}  Y {pick.StartRow,3}";
-        GoalRowLabel.Text = pick.StartRow == pick.GoalRow ? "" : $"Goal {pick.GoalRow}";
-        if (!pick.ValidStart)
-        {
-            CellLabel.Text = "Outside";
-            CellLabel.Foreground = (Brush)FindResource("ErrorColor");
-            return;
-        }
+        if (!visible || hit is not MapPick hovered) return;
+        var drag = selection;
+        bool goal = drag?.Button == MouseButton.Right;
+        MapPick raw = drag?.Raw ?? hovered;
+        MapPick pick = goal || drag == null ? raw : drag.Value.Pick;
+        PixelLabel.Text = goal
+            ? $"X {pick.X}  Y {pick.GoalRow}"
+            : $"X {pick.X}  Y {CoordinateText.Exact(pick.StartY)}";
+        string startKind = raw.ValidStart
+            ? KindName(search.CollisionMap.GetHighestPriorityCollisionType(raw.X, raw.StartRow, false))
+            : "Outside";
+        string goalKind = KindName(search.CollisionMap.GetHighestPriorityCollisionType(raw.X, raw.GoalRow, false));
+        StartRowLabel.Text = $"Start {raw.StartRow} · {startKind}";
+        StartRowLabel.Foreground = (Brush)FindResource(raw.ValidStart ? "Muted" : "ErrorColor");
+        GoalRowLabel.Text = $"Goal {raw.GoalRow} · {goalKind}";
+        CellLabel.Text = drag?.Unavailable == true ? "No free point" : drag?.Snapped == true ? "Snapped" : startKind;
+        CellLabel.Foreground = (Brush)FindResource(drag?.Snapped == true ? "StartColor" :
+            !raw.ValidStart || drag?.Unavailable == true ? "ErrorColor" : ResourceForCollision(raw));
+        Probe.ToolTip = drag?.Snapped == true
+            ? $"Cursor  X {raw.X}  Y {CoordinateText.Exact(raw.StartY)}\nSnapped  X {pick.X}  Y {CoordinateText.Exact(pick.StartY)}"
+            : $"X {raw.X}  Y {CoordinateText.Exact(raw.StartY)}\nStart row {raw.StartRow} · {startKind}\nGoal row {raw.GoalRow} · {goalKind}";
+    }
+
+    private string KindName(CollisionType kind) => kind == CollisionType.None ? "Free" : kind.ToString();
+
+    private string ResourceForCollision(MapPick pick)
+    {
         var kind = search.CollisionMap.GetHighestPriorityCollisionType(pick.X, pick.StartRow, false);
-        CellLabel.Text = kind == CollisionType.None ? "Free" : kind.ToString();
-        CellLabel.Foreground = (Brush)FindResource(kind switch
+        return kind switch
         {
             CollisionType.Killer => "ErrorColor", CollisionType.None => "StartColor",
             CollisionType.Solid => "Muted", _ => "Direction"
-        });
+        };
     }
 
     private void CopyMacroButton_Click(object sender, RoutedEventArgs e)

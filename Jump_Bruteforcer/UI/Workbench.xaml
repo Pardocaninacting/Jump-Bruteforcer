@@ -17,7 +17,8 @@
     <SolidColorBrush x:Key="StartColor" Color="#73F7C3"/>
     <SolidColorBrush x:Key="GoalColor" Color="#FFE1A0"/>
     <SolidColorBrush x:Key="ErrorColor" Color="#FF826B"/>
-    <SolidColorBrush x:Key="Brand" Color="#FF5941"/>
+    <SolidColorBrush x:Key="Brand" Color="#F75039"/>
+    <SolidColorBrush x:Key="Readout" Color="#17150F"/>
     <SolidColorBrush x:Key="Direction" Color="#85CEFF"/>
     <SolidColorBrush x:Key="Release" Color="#FF9268"/>
     <LinearGradientBrush x:Key="ButtonFace" StartPoint="0,0" EndPoint="0,1">

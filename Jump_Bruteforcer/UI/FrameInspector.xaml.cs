@@ -56,7 +56,7 @@ public partial class FrameInspector : Window
         Notation.Visibility = precise ? Visibility.Visible : Visibility.Collapsed;
         Notation.Text = string.IsNullOrEmpty(track.Label) ? "At rest" : track.Label;
         Notation.ToolTip = Notation.Text;
-        Format.Text = precise ? "Y · float32" : "Y · rounded";
+        Format.Text = precise ? "Y · float32" : "Y · double";
         GoalLabel.Text = precise ? "Target Y  " + AlignmentSolver.FormatY(track.Points[^1].Y) : "End";
         if (track.Alignment is { } alignment)
             Summary.Text = alignment.Jumps.Count == 1 ? "1 jump" : $"{alignment.Jumps.Count} jumps";
@@ -189,7 +189,7 @@ public partial class FrameInspector : Window
                 var reference = comparison.Reference;
                 var pos = reference.Points[other];
                 string symbols = string.Concat(reference.Lanes.Where(l => (reference.Keys(other) & l) != 0).Select(FrameTape.Symbol));
-                ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  Y {pos.Y}   {(symbols.Length == 0 ? "—" : symbols)}";
+                ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  Y {CoordinateText.Exact(pos.Y)}   {(symbols.Length == 0 ? "—" : symbols)}";
             }
             else ReferenceInfo.Text = f + comparison.Offset < 0 ? "Before reference start" : "Reference ended";
         }
@@ -220,9 +220,11 @@ public partial class FrameInspector : Window
         }
         else
         {
-            YValue.Text = "Y " + point.Y;
+            YValue.Text = "Y " + CoordinateText.Exact(point.Y);
+            YValue.ToolTip = YValue.Text;
             Horizontal.Text = $"ΔX {point.X - previous.X:+0;-0;0} px";
-            Vertical.Text = $"ΔY {point.Y - previous.Y:+0;-0;0} px";
+            Vertical.Text = $"ΔY {CoordinateText.Signed(point.Y - previous.Y)} px";
+            Vertical.ToolTip = Vertical.Text;
         }
         for (int i = 0; i < track.Lanes.Length; i++)
         {

@@ -88,7 +88,8 @@ namespace TestBrute
             for (int i = 0; i < 2; i++)
             {
                 Assert.True(search.RunAStar().Success);
-                Assert.Equal(new Point(476, 343), search.PlayerPath[^1]);
+                Assert.Equal(476, search.PlayerPath[^1].X);
+                Assert.Equal(343, Math.Round(search.PlayerPath[^1].Y));
                 Assert.Equal((475, 343), (search.GoalX, search.GoalY));
             }
         }
@@ -142,13 +143,13 @@ namespace TestBrute
                     if (notation[i] != macro[i]) differ++;
                 }
 
-                (int x, int y, bool goal) = End(map, c, macro);
+                (int x, double y, bool goal) = End(map, c, macro);
                 output.WriteLine($"{c.name},{notation.Count},{notation.Count},{macro.Count},{differ}," +
                                  $"{End(map, c, macro).Goal},{End(map, c, notation).Goal} ends ({x},{y})");
             }
         }
 
-        private static (int X, int Y, bool Goal) End(Map map, (int x, double y, int gx, int gy, string name) c, List<Input> inputs)
+        private static (int X, double Y, bool Goal) End(Map map, (int x, double y, int gx, int gy, string name) c, List<Input> inputs)
         {
             PlayerNode node = new(c.x, c.y, 0);
             foreach (Input input in inputs)
@@ -159,7 +160,7 @@ namespace TestBrute
             }
             bool goal = (Math.Abs(node.State.X - c.gx) <= 1 && node.State.RoundedY == c.gy)
                 || map.CollisionMap.onWarp(node.State.X, node.State.RoundedY);
-            return (node.State.X, node.State.RoundedY, goal);
+            return (node.State.X, node.State.Y, goal);
         }
 
         /// <summary>The per frame list the strategy text prints, taken back to inputs.</summary>

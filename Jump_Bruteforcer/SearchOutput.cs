@@ -30,12 +30,12 @@ namespace Jump_Bruteforcer
             }
             inputs.Reverse();
             PlayerNode curr = root;
-            points.Add(new Point(curr.State.X, curr.State.RoundedY));
+            points.Add(new Point(curr.State.X, curr.State.Y));
             path.Add(curr);
             foreach (Input input in inputs)
             {
                 curr = curr.NewState(input, collisionMap);
-                points.Add(new Point(curr.State.X, curr.State.RoundedY));
+                points.Add(new Point(curr.State.X, curr.State.Y));
                 path.Add(curr);
             }
             string states = string.Join<PlayerNode>("\n", path.ToArray());
@@ -52,14 +52,14 @@ namespace Jump_Bruteforcer
         /// </summary>
         public static PointCollection GetPathPoints(PlayerNode root, List<Input> inputs, CollisionMap collisionMap)
         {
-            List<Point> points = new() { new Point(root.State.X, root.State.RoundedY) };
+            List<Point> points = new() { new Point(root.State.X, root.State.Y) };
             PlayerNode cur = root;
             foreach (Input input in inputs)
             {
                 PlayerNode? next = cur.NewState(input, collisionMap);
                 if (next is null) break;
                 cur = next;
-                points.Add(new Point(cur.State.X, cur.State.RoundedY));
+                points.Add(new Point(cur.State.X, cur.State.Y));
             }
             return new PointCollection(points);
         }
