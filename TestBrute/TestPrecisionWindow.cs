@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -20,40 +21,69 @@ public class TestPrecisionWindow
     public void RealPrecisionWorkflowUsesWpfWindows() => RunWindow(async window =>
     {
         LoadMap(window);
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
         var search = (Search)window.DataContext;
-        Select(window, MouseButton.Left, new MapPick(410, 407.7));
+        Point floor = Screen(window, 410, 407.7);
+        Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 430, 407.7)));
+        window.MoveSelection(floor);
+        Assert.True(window.MapHost.IsMouseCaptured);
         Assert.Equal(Visibility.Visible, window.PreviewStartMarker.Visibility);
         Assert.Equal((double)407.4f, window.PreviewStartCircle.Center.Y);
-        Commit(window, MouseButton.Left);
+        Assert.Contains("Start 407 · Free", window.GoalRowLabel.Text);
+        Assert.NotEqual(410, search.StartX);
+        Commit(window, MouseButton.Left, floor);
         Assert.Equal(410, search.StartX);
         Assert.Equal((double)407.4f, search.StartY);
-        Assert.Equal("407.399993896484375", CoordinateText.Exact(search.StartY));
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.Equal(search.StartY, window.StartCircle.Center.Y);
+        Assert.Equal("407.399993896484375", window.StartYField.Text);
+        foreach (var field in new[] { window.StartXField, window.GoalXField, window.GoalYField })
+        {
+            Assert.Equal(field.FontFamily, window.StartYField.FontFamily);
+            Assert.Equal(field.FontSize, window.StartYField.FontSize);
+            Assert.Equal(field.Padding, window.StartYField.Padding);
+        }
+        window.StartYField.Text = "invalid";
+        window.StartYField.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+        Assert.True(Validation.GetHasError(window.StartYField));
+        Assert.Equal((double)407.4f, search.StartY);
+        window.StartYField.Text = "407.489990234375";
+        window.StartYField.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+        Assert.False(Validation.GetHasError(window.StartYField));
+        Assert.Equal(407.489990234375, search.StartY);
 
         window.SnapToFree.IsChecked = false;
-        Select(window, MouseButton.Left, new MapPick(410, 407.7));
-        Commit(window, MouseButton.Left);
-        Assert.Equal(407.7, search.StartY);
+        Select(window, MouseButton.Left, floor);
+        Assert.Equal(407.7, search.StartY, 10);
         window.SnapToFree.IsChecked = true;
-        Select(window, MouseButton.Left, new MapPick(410, 407.7));
-        Commit(window, MouseButton.Left);
+        Select(window, MouseButton.Left, floor);
         Assert.Equal((double)407.4f, search.StartY);
 
-        Select(window, MouseButton.Left, new MapPick(430, 407.7));
+        Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 430, 407.7)));
         Cancel(window);
         Assert.Equal(410, search.StartX);
-        Assert.Null(Field(window, "selection").GetValue(window));
+        Assert.False(window.MapHost.IsMouseCaptured);
+        Assert.False(window.FinishSelection(MouseButton.Left, floor));
 
-        Select(window, MouseButton.Left, new MapPick(430, 407.7));
-        Assert.True(window.MapHost.CaptureMouse());
+        Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 430, 407.7)));
         window.MapHost.ReleaseMouseCapture();
-        Assert.Null(Field(window, "selection").GetValue(window));
+        Assert.False(window.FinishSelection(MouseButton.Left, floor));
         Assert.Equal(410, search.StartX);
 
-        Select(window, MouseButton.Right, new MapPick(480, 347.9));
-        Commit(window, MouseButton.Right);
-        Assert.Equal(480, search.GoalX);
-        Assert.Equal(347, search.GoalY);
-        (search.StartX, search.StartY, search.GoalX, search.GoalY) = (410, (double)407.4f, 476, 343);
+        Assert.True(window.BeginSelection(MouseButton.Right, Screen(window, 480, 347.9)));
+        Commit(window, MouseButton.Right, Screen(window, 410, 408.8));
+        Assert.Equal((410, 407), (search.GoalX, search.GoalY));
+        window.SnapGoal.IsChecked = false;
+        Select(window, MouseButton.Right, Screen(window, 410, 408.8));
+        Assert.Equal((410, 408), (search.GoalX, search.GoalY));
+        window.SnapGoal.IsChecked = true;
+        Select(window, MouseButton.Right, Screen(window, 476, 343.8));
+        Assert.Equal((476, 343), (search.GoalX, search.GoalY));
+        Assert.True(window.BeginSelection(MouseButton.Right, floor));
+        window.MoveSelection(new Point(-1, 10));
+        Assert.Equal(Visibility.Collapsed, window.PreviewGoalMarker.Visibility);
+        Commit(window, MouseButton.Right, new Point(-1, 10));
+        Assert.Equal((476, 343), (search.GoalX, search.GoalY));
         bool found = await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!;
         Assert.True(found);
         search = (Search)window.DataContext;
@@ -69,33 +99,94 @@ public class TestPrecisionWindow
         inspector.Close();
 
         var alignment = new AlignmentWindow(search.CollisionMap, 410, search.StartY);
-        alignment.StartBox.Text = "407.4";
+        Assert.Equal(window.StartYField.Text, alignment.StartBox.Text);
         alignment.TargetBox.Text = ".49";
         alignment.Show();
         Assert.Contains("407.399993896484375", alignment.Actual.Text);
         Assert.Contains("407.489990234375", alignment.Actual.Text);
         Capture(alignment, "precision-wpf-alignment");
         alignment.Close();
+
+        var macro = search.Macro;
+        Select(window, MouseButton.Left, floor);
+        Assert.Equal(macro, search.Macro);
+        Assert.True(window.InspectButton.IsEnabled);
+
+        await VerifySmallViewport(window);
     });
 
-    private static void LoadMap(MainWindow window) =>
-        Call(window, "ShowMap", Parser.Parse(File.ReadAllText(MapPath)), "tomo.jmap");
-
-    private static void Select(MainWindow window, MouseButton button, MapPick pick)
+    private static async Task VerifySmallViewport(MainWindow window)
     {
-        var selection = Call(window, "CreateSelection", button, pick);
-        Field(window, "selection").SetValue(window, selection);
-        Call(window, "UpdateSelectionPreview");
+        Call(window, "ShowMap", Parser.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(MapPath)!, "ex_hades.jmap"))), "ex_hades.jmap");
+        var search = (Search)window.DataContext;
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.UpdateLayout();
+        Assert.True(window.MapHost.ActualWidth < Map.WIDTH);
+        foreach (double x in new[] { 1.0, Map.WIDTH - 2.0 })
+        foreach (double y in new[] { 1.0, Map.HEIGHT - 2.0 })
+            Assert.IsType<Image>(VisualTreeHelper.HitTest(window.MapHost, Screen(window, x, y)).VisualHit);
+
+        (search.GoalX, search.GoalY) = (20, 119);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        search = (Search)window.DataContext;
+        var old = (search.StartX, search.StartY, search.GoalX, search.GoalY);
+        string previous = search.Macro;
+        Assert.NotEmpty(previous);
+        foreach (var button in new[] { MouseButton.Left, MouseButton.Right })
+        {
+            Select(window, button, Screen(window, 280, 415));
+            Assert.Contains("unchanged", window.Status.Text);
+            Assert.Equal(old, (search.StartX, search.StartY, search.GoalX, search.GoalY));
+            Assert.Equal(previous, search.Macro);
+            Assert.True(window.CopyMacroButton.IsEnabled);
+        }
+        Point split = Screen(window, 120, 381.75);
+        Assert.True(window.BeginSelection(MouseButton.Right, split));
+        Assert.Equal("Free", window.CellLabel.Text);
+        Assert.Equal("Goal 381 · Free", window.GoalRowLabel.Text);
+        Capture(window, "precision-wpf-fit");
+        Commit(window, MouseButton.Right, split);
+        Assert.Equal((120, 381), (search.GoalX, search.GoalY));
+        Point spike = Screen(window, 120, 382.2);
+        Assert.True(window.BeginSelection(MouseButton.Right, spike));
+        Assert.Equal("Snapped", window.CellLabel.Text);
+        Commit(window, MouseButton.Right, spike);
+        Assert.Equal((120, 381), (search.GoalX, search.GoalY));
+        var wall = Screen(window, 240, 400);
+        Assert.True(window.BeginSelection(MouseButton.Right, wall));
+        Assert.Equal(Visibility.Visible, window.SnapGuide.Visibility);
+        Assert.Equal(375, Canvas.GetTop(window.PreviewGoalMarker));
+        Capture(window, "precision-wpf-snap");
+        Commit(window, MouseButton.Right, wall);
+        Assert.Equal((240, 375), (search.GoalX, search.GoalY));
+
+        Call(window, "Zoom_Click", window.ZoomIn, new RoutedEventArgs());
+        Call(window, "Fit_Click", window.FitMap, new RoutedEventArgs());
+        window.UpdateLayout();
+        Assert.IsType<Image>(VisualTreeHelper.HitTest(window.MapHost, Screen(window, 750, 525)).VisualHit);
     }
 
-    private static void Commit(MainWindow window, MouseButton button)
+    private static void LoadMap(MainWindow window)
     {
-        var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button)
-        {
-            RoutedEvent = Mouse.MouseUpEvent,
-            Source = window.MapHost
-        };
-        Call(window, "MapUp", window.MapHost, args);
+        Call(window, "ShowMap", Parser.Parse(File.ReadAllText(MapPath)), "tomo.jmap");
+        window.UpdateLayout();
+    }
+
+    private static Point Screen(MainWindow window, double x, double y) =>
+        window.MapLayers.RenderTransform.Transform(new Point(x + .5, y));
+
+    private static void Select(MainWindow window, MouseButton button, Point cursor)
+    {
+        Assert.True(window.BeginSelection(button, cursor));
+        Commit(window, button, cursor);
+    }
+
+    private static void Commit(MainWindow window, MouseButton button, Point cursor)
+    {
+        Assert.True(window.FinishSelection(button, cursor));
+        Assert.False(window.MapHost.IsMouseCaptured);
+        Assert.Equal(Visibility.Collapsed, window.SnapGuide.Visibility);
         Assert.Equal(Visibility.Collapsed, window.PreviewStartMarker.Visibility);
         Assert.Equal(Visibility.Collapsed, window.PreviewGoalMarker.Visibility);
     }
@@ -110,9 +201,6 @@ public class TestPrecisionWindow
         Call(window, "Window_PreviewKeyDown", window, args);
         Assert.Equal(Visibility.Collapsed, window.PreviewStartMarker.Visibility);
     }
-
-    private static FieldInfo Field(object target, string name) =>
-        target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     private static object? Call(object target, string name, params object?[] args)
     {

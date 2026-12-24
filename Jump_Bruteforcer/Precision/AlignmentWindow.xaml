@@ -26,8 +26,9 @@
                         <TextBox x:Name="StartBox" TextChanged="Changed" AutomationProperties.Name="Start Y"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Style="{StaticResource Caption}" Text="Target Y or fractional ya" Margin="0,0,0,6"/>
-                        <TextBox x:Name="TargetBox" TextChanged="Changed" AutomationProperties.Name="Target Y or fractional ya"/>
+                        <TextBlock Style="{StaticResource Caption}" Text="Target Y or fractional part" Margin="0,0,0,6"/>
+                        <TextBox x:Name="TargetBox" TextChanged="Changed" AutomationProperties.Name="Target Y or fractional part"
+                                 ToolTip="For a start Y of 407.4, enter .49 or 407.49."/>
                     </StackPanel>
                 </Grid>
                 <TextBlock x:Name="Actual" Margin="0,8,0,16" Style="{StaticResource Caption}" TextWrapping="Wrap"/>

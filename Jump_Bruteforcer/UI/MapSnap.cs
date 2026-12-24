@@ -4,46 +4,56 @@ internal readonly record struct MapSnapResult(MapPick Pick, bool Snapped, bool U
 
 internal static class MapSnap
 {
-    private const int Radius = 32;
+    internal const int Radius = 32;
 
-    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled)
+    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled) =>
+        Resolve(map, source, enabled, goal: false);
+
+    internal static MapSnapResult Goal(CollisionMap map, MapPick source, bool enabled) =>
+        Resolve(map, new MapPick(source.X, source.GoalRow), enabled, goal: true);
+
+    private static MapSnapResult Resolve(CollisionMap map, MapPick source, bool enabled, bool goal)
     {
-        if (!enabled || Free(map, source.X, source.StartY))
+        if (!enabled || (source.ValidStart && Available(source.X, source.StartRow)))
             return new(source, false, false);
 
         MapPick? best = null;
         (double Distance, int SameX, int Down, int X, double Y) bestKey = default;
+        int firstRow = Math.Max(0, (int)Math.Floor(source.StartY - Radius));
+        int lastRow = Math.Min(Map.HEIGHT - 1, (int)Math.Ceiling(source.StartY + Radius));
         for (int x = Math.Max(0, source.X - Radius); x <= Math.Min(Map.WIDTH - 1, source.X + Radius); x++)
         {
-            int firstRow = Math.Max(0, (int)Math.Floor(source.StartY - Radius) - 1);
-            int lastRow = Math.Min(Map.HEIGHT - 1, (int)Math.Ceiling(source.StartY + Radius));
             for (int row = firstRow; row <= lastRow; row++)
             {
-                Consider(x, row);
-                double floorY = row + (float)PhysicsParams.GRAVITY;
-                if ((map.GetCollisionTypes(x, row + 1, false) & CollisionType.Solid) == 0)
-                    continue;
-                var next = new PlayerNode(x, floorY, 0).NewState(Input.Neutral, map)?.State;
-                if (next is State state && state.X == x && state.Y == floorY && state.VSpeed == 0)
-                    Consider(x, floorY);
+                if (!Available(x, row)) continue;
+                Consider(x, row, floor: false);
+                if (!goal && row < source.StartY && map.GetCollisionTypes(x, row + 1, false).HasFlag(CollisionType.Solid))
+                    Consider(x, row + (float)PhysicsParams.GRAVITY, floor: true);
             }
         }
         return best is MapPick pick ? new(pick, true, false) : new(source, false, true);
 
-        void Consider(int x, double y)
+        bool Available(int x, int row)
         {
-            if (!Free(map, x, y)) return;
+            var types = map.GetCollisionTypes(x, row, false);
+            return types == CollisionType.None ||
+                (goal && (types & (CollisionType.Warp | CollisionType.Solid | CollisionType.Killer)) == CollisionType.Warp);
+        }
+
+        void Consider(int x, double y, bool floor)
+        {
             double dx = x - source.X, dy = y - source.StartY;
             double distance = dx * dx + dy * dy;
             if (distance > Radius * Radius) return;
             var key = (distance, x == source.X ? 0 : 1, y > source.StartY ? 1 : 0, x, y);
             if (best != null && key.CompareTo(bestKey) >= 0) return;
+            if (floor)
+            {
+                var next = new PlayerNode(x, y, 0).NewState(Input.Neutral, map)?.State;
+                if (next is not State state || state.X != x || state.Y != y || state.VSpeed != 0) return;
+            }
             best = new(x, y);
             bestKey = key;
         }
     }
-
-    private static bool Free(CollisionMap map, int x, double y) =>
-        (uint)x < Map.WIDTH && y >= 0 && y < Map.HEIGHT && Math.Round(y) < Map.HEIGHT &&
-        map.GetHighestPriorityCollisionType(x, (int)Math.Round(y), false) == CollisionType.None;
 }

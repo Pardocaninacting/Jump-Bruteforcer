@@ -3,7 +3,8 @@ using System.Windows.Controls;
 
 namespace Jump_Bruteforcer.UI;
 
-internal sealed class MapHost : Border
+// Arrange the whole map before applying its zoom transform. Only the viewport clips it.
+internal sealed class MapHost : Canvas
 {
     protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 }

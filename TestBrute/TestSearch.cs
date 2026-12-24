@@ -170,6 +170,11 @@ namespace TestBrute
 
             var macros = new HashSet<string>();
             int frames = FramesOf(reference);
+            // Seed 196 used to move a 38-frame solution behind a 39-frame one.
+            var seeded = new Search((410, 407.4), (476, 343), map.CollisionMap) { Reroll = true };
+            var regression = seeded.RunAStar(196);
+            regression.Success.Should().BeTrue();
+            FramesOf(regression).Should().Be(frames);
             for (int run = 0; run < 8; run++)
             {
                 Search reroll = new((410, 407.4), (476, 343), map.CollisionMap) { Reroll = true };

@@ -30,10 +30,8 @@ namespace Jump_Bruteforcer
         private int _minBucket;
 
         /// <summary>
-        /// When set, a push lands in bucket f or in one of the Jitter buckets above it. That is what
-        /// reorders the frontier inside one priority level, so two runs of the same search claim
-        /// states through different equally good parents and return different equally short
-        /// solutions. Zero keeps the historical deterministic order.
+        /// A push lands in bucket f or up to Jitter buckets above it. This can change the
+        /// solution length, so only use it when exploring alternatives to a known route.
         /// </summary>
         public int Jitter;
         private uint _random = 1;

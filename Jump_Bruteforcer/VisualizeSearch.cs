@@ -1,5 +1,4 @@
 ﻿using Priority_Queue;
-using System.ComponentModel;
 
 using System.Globalization;
 using System.Windows;
@@ -15,17 +14,7 @@ namespace Jump_Bruteforcer
     {
         public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
         {
-            //Keeps the VS Designer UI from crashing
-            if (DesignerProperties.GetIsInDesignMode(new DependencyObject()))
-                for (int i = 0; i < values.Length; i++)
-                {
-
-                    values[i] = 0;
-
-                }
-
-            (int x, int y) = (System.Convert.ToInt32(values[0]), (int)Math.Round(System.Convert.ToDouble(values[1])));
-            return new Point(x, y);
+            return values is [int x, double y] ? new Point(x, y) : DependencyProperty.UnsetValue;
         }
 
         public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)

@@ -8,6 +8,7 @@
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <local:CoordinatePointConverter x:Key="PointConverter"/>
+        <ui:StartYConverter x:Key="StartYConverter"/>
         <DrawingBrush x:Key="GridPaper" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
@@ -56,8 +57,10 @@
             <Grid Background="{StaticResource GridPaper}">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Section}" Padding="14,9">
-                    <DockPanel>
-                        <Border DockPanel.Dock="Right" Background="{StaticResource Workspace}" Padding="3" CornerRadius="6">
+                    <Grid SizeChanged="MapToolbarResized">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Border Grid.Column="2" Background="{StaticResource Workspace}" Padding="3" CornerRadius="6">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="MapView" Style="{StaticResource Segment}" Content="Map" IsChecked="True" Checked="Layer_Checked"/>
                                 <RadioButton x:Name="VisitsView" Style="{StaticResource Segment}" Content="Visits" Checked="Layer_Checked"
@@ -66,14 +69,14 @@
                                              IsEnabled="False" ToolTip="Show the estimated distance to the goal."/>
                             </StackPanel>
                         </Border>
-                        <StackPanel x:Name="ZoomTools" Orientation="Horizontal" DockPanel.Dock="Right" Margin="8,0,12,0" Visibility="Collapsed">
+                        <StackPanel x:Name="ZoomTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed">
                             <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom out · Wheel down"/>
                             <TextBlock x:Name="ScaleLabel" FontFamily="{StaticResource Numeric}" Width="54" TextAlignment="Center"
                                        VerticalAlignment="Center" ToolTip="Scroll to zoom · Middle drag to pan"/>
                             <Button x:Name="ZoomIn" Content="+" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom in · Wheel up"/>
                             <Button x:Name="FitMap" Content="Fit" Margin="6,0,0,0" Padding="9,0" Click="Fit_Click" ToolTip="Show the whole map"/>
                         </StackPanel>
-                        <Grid>
+                        <Grid x:Name="ReadoutArea" Height="34">
                             <StackPanel x:Name="ClickLegend" Orientation="Horizontal">
                                 <Ellipse Width="10" Height="10" Fill="{StaticResource StartColor}"/>
                                 <TextBlock Style="{StaticResource Caption}" Text="Left · Start" Margin="6,0,12,0"/>
@@ -82,10 +85,10 @@
                             </StackPanel>
                             <Grid x:Name="Probe" Visibility="Collapsed" VerticalAlignment="Center">
                                 <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <DockPanel>
+                                <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="PixelLabel" FontFamily="{StaticResource Numeric}" FontSize="13" Margin="0,0,6,0"/>
-                                    <TextBlock x:Name="CellLabel" DockPanel.Dock="Right" Style="{StaticResource Caption}"/>
-                                </DockPanel>
+                                    <TextBlock x:Name="CellLabel" Style="{StaticResource Caption}"/>
+                                </StackPanel>
                                 <DockPanel Grid.Row="1">
                                     <TextBlock x:Name="StartRowLabel" Style="{StaticResource Caption}" FontFamily="{StaticResource Numeric}"
                                                FontSize="11" Margin="0,0,12,0"/>
@@ -94,7 +97,7 @@
                                 </DockPanel>
                             </Grid>
                         </Grid>
-                    </DockPanel>
+                    </Grid>
                 </Border>
                 <ui:MapHost Grid.Row="1" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
                         AutomationProperties.AutomationId="MapHost" AutomationProperties.Name="Map viewport" SizeChanged="MapResized" MouseWheel="MapWheel"
@@ -121,11 +124,12 @@
                             </Path>
                             <Path x:Name="GoalMarker" Stroke="{StaticResource Inset}" StrokeThickness="1.5" Fill="{StaticResource GoalColor}"
                                   Canvas.Left="{Binding GoalX}" Canvas.Top="{Binding GoalY}" Data="M0,-8 L8,0 L0,8 L-8,0 Z"/>
-                            <Path x:Name="PreviewStartMarker" Visibility="Collapsed" Stroke="{StaticResource Accent}" StrokeThickness="1.5"
+                            <Line x:Name="SnapGuide" Visibility="Collapsed" Stroke="{StaticResource Ink}" StrokeDashArray="2,2"/>
+                            <Path x:Name="PreviewStartMarker" Visibility="Collapsed" Stroke="{StaticResource StartColor}" StrokeThickness="1.5"
                                   StrokeDashArray="3,2" Fill="Transparent">
                                 <Path.Data><EllipseGeometry x:Name="PreviewStartCircle" RadiusX="6" RadiusY="6"/></Path.Data>
                             </Path>
-                            <Path x:Name="PreviewGoalMarker" Visibility="Collapsed" Stroke="{StaticResource Accent}" StrokeThickness="1.5"
+                            <Path x:Name="PreviewGoalMarker" Visibility="Collapsed" Stroke="{StaticResource GoalColor}" StrokeThickness="1.5"
                                   StrokeDashArray="3,2" Fill="Transparent" Data="M0,-8 L8,0 L0,8 L-8,0 Z"/>
                         </Canvas>
                     </Grid>
@@ -149,23 +153,29 @@
                             <StackPanel>
                                 <TextBlock Text="Route" Style="{StaticResource Heading}"/>
                                 <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="86"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="66"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
                                     <TextBlock Grid.Column="1" Text="X" Style="{StaticResource Caption}"/>
                                     <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource Caption}"/>
                                     <TextBlock Grid.Row="1" Text="Start" Style="{StaticResource Caption}"/>
                                     <TextBox Grid.Row="1" Grid.Column="1" x:Name="StartXField" Text="{Binding StartX}" Margin="0,4,8,4" AutomationProperties.Name="Start X"/>
-                                    <TextBox Grid.Row="1" Grid.Column="2" x:Name="StartYField" Text="{Binding StartY, StringFormat='{}{0:R}'}" Margin="0,4" AutomationProperties.Name="Start Y"/>
+                                    <TextBox Grid.Row="1" Grid.Column="2" x:Name="StartYField" Text="{Binding StartY, Converter={StaticResource StartYConverter}}"
+                                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,4" AutomationProperties.Name="Start Y"/>
                                     <TextBlock Grid.Row="2" Text="Goal" Style="{StaticResource Caption}"/>
                                     <TextBox Grid.Row="2" Grid.Column="1" x:Name="GoalXField" Text="{Binding GoalX}" Margin="0,4,8,4" AutomationProperties.Name="Goal X"/>
                                     <TextBox Grid.Row="2" Grid.Column="2" x:Name="GoalYField" Text="{Binding GoalY}" Margin="0,4" AutomationProperties.Name="Goal Y"/>
                                 </Grid>
                                 <DockPanel Margin="0,4,0,0">
-                                    <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Width="154"/>
+                                    <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Width="134"/>
                                     <TextBox x:Name="SpeedField" Text="{Binding StartingVSpeed}" AutomationProperties.Name="Initial vertical speed"/>
                                 </DockPanel>
-                                <CheckBox x:Name="SnapToFree" Content="Snap start to free" IsChecked="True" Margin="0,5,0,0"
-                                          Click="SnapOption_Click" ToolTip="Left-drag a start. If its collision row is blocked, select the nearest free point within 32 px. Free coordinates, including exact Y offsets, stay unchanged. Goal clicks retain integer row semantics."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Width="68" Text="Snap"/>
+                                    <CheckBox x:Name="SnapToFree" Content="Start" IsChecked="True" Width="66" Click="SnapOption_Click"
+                                              ToolTip="Left-drag to the nearest free start within 32 px. Free points keep their exact Y."/>
+                                    <CheckBox x:Name="SnapGoal" Content="Goal" IsChecked="True" Click="SnapOption_Click"
+                                              ToolTip="Right-drag to the nearest free pixel or warp within 32 px. Goals use integer rows."/>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         <Border Grid.Row="1" Style="{StaticResource Section}" Padding="20,12,20,16">

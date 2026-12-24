@@ -337,10 +337,13 @@ namespace Jump_Bruteforcer
         }
 
 
-        public SearchResult RunAStar()
+        public SearchResult RunAStar() => RunAStar(Reroll && CandidateCount == 1 ? Random.Shared.Next(1, int.MaxValue) : 0);
+
+        internal SearchResult RunAStar(int seed)
         {
             Monitor?.Begin("Preparing map");
-            PlayerNode.RerollSeed = (Reroll || CandidateCount > 1) ? Random.Shared.Next(1, int.MaxValue) : 0;
+            // Keep a deterministic reference when collecting alternatives.
+            PlayerNode.RerollSeed = seed;
             SearchResult result;
             try
             {
@@ -835,11 +838,9 @@ namespace Jump_Bruteforcer
             uint rootDistance = admissible ? AdmissibleDistance.At(admissibleTable!.Value, root.State.X, root.State.Y) : Distance(root);
             rootDistance = Combine(rootDistance, verticalTable, root.State);
             var openSet = new BucketQueue();
-            if (PlayerNode.RerollSeed != 0)
+            if (CandidateCount > 1 && PlayerNode.RerollSeed != 0)
             {
-                // Looking for another equal solution: let pushes drift up to two buckets so the
-                // frontier is explored in a different order and states are claimed by different
-                // equally good parents. Only the collection reruns set a seed.
+                // Only collection retries can discard a longer route against the reference.
                 openSet.Jitter = 2;
                 openSet.SeedJitter(PlayerNode.RerollSeed);
             }

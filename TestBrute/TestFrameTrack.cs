@@ -8,6 +8,16 @@ namespace TestBrute;
 public class TestFrameTrack
 {
     [Fact]
+    public void ComparisonFindsDifferentHeightsInTheSameCollisionRow()
+    {
+        var a = new FrameTrack(new[] { Neutral }, new Point[] { new(), new(410, 407.4f) }, "");
+        var b = new FrameTrack(new[] { Neutral }, new Point[] { new(), new(410, 407.4) }, "");
+        var comparison = new RouteComparison(a, b, 0);
+        Assert.Equal(1, comparison.FirstPosition);
+        Assert.Null(comparison.FirstInput);
+    }
+
+    [Fact]
     public void ComparisonAlignsJumpPressesWithoutMovingEitherCursor()
     {
         var a = new FrameTrack(new[] { Jump | Release, Right, Jump, Neutral },

@@ -14,6 +14,55 @@ public class TestMapSnap
     private static int MapHeight() => Jump_Bruteforcer.Map.HEIGHT;
 
     [Fact]
+    public void GoalUsesTruncatedRowAndNeverAppliesTheFloorOffset()
+    {
+        var map = Floor();
+        var free = MapSnap.Goal(map, new(350, 407.99), true);
+        var blocked = MapSnap.Goal(map, new(350, 408.99), true);
+        var disabled = MapSnap.Goal(map, new(350, 408.99), false);
+        Assert.Equal(new MapSnapResult(new(350, 407), false, false), free);
+        Assert.Equal(new MapSnapResult(new(350, 407), true, false), blocked);
+        Assert.Equal(new MapSnapResult(new(350, 408), false, false), disabled);
+        Assert.Equal((double)407.4f, MapSnap.Start(map, new(350, 407.99), true).Pick.StartY);
+    }
+
+    [Fact]
+    public void WarpIsAGoalUnlessBlockedOrLethal()
+    {
+        var map = Map(new[]
+        {
+            (0, 0, CollisionType.Warp | CollisionType.Solid),
+            (0, 1, CollisionType.Warp | CollisionType.Killer),
+            (1, 0, CollisionType.Warp)
+        });
+        Assert.Equal(new MapSnapResult(new(1, 0), false, false), MapSnap.Goal(map, new(1, .9), true));
+        Assert.Equal(new MapSnapResult(new(1, 0), true, false), MapSnap.Goal(map, new(0, 0), true));
+        Assert.Equal(new MapPick(0, 2), MapSnap.Goal(map, new(0, 1), true).Pick);
+        Assert.True(MapSnap.Start(map, new(1, 0), true).Snapped);
+    }
+
+    [Fact]
+    public void GoalRadiusIsInclusiveAndCircularAtTheCorner()
+    {
+        var cells = from x in Enumerable.Range(0, 34)
+                    from y in Enumerable.Range(0, 34)
+                    where (x, y) != (32, 0) && (x, y) != (24, 24)
+                    select (x, y, CollisionType.Killer);
+        var map = Map(cells);
+        Assert.Equal(new MapPick(32, 0), MapSnap.Goal(map, new(0, .99), true).Pick);
+        Assert.True(MapSnap.Goal(map, new(0, 1), true).Unavailable);
+    }
+
+    [Fact]
+    public void GoalAtBottomKeepsItsLastPixelEvenWhenStartIsOutside()
+    {
+        var source = new MapPick(800, 608.9);
+        var map = Map(Array.Empty<(int, int, CollisionType)>());
+        Assert.Equal(new MapSnapResult(new(800, 608), false, false), MapSnap.Goal(map, source, true));
+        Assert.True(MapSnap.Start(map, source, true).Snapped);
+    }
+
+    [Fact]
     public void SolidFloorSnapsToExactStableY()
     {
         var result = MapSnap.Start(Floor(), new MapPick(350, 408), true);

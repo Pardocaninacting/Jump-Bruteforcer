@@ -26,7 +26,13 @@ Use **Batch solve…** to select GM82 room folders. Rooms with both a start and 
 
 ### Map navigation
 
-Scroll over the map to zoom around the pointer, or use **−** and **+** to zoom around the center. Middle-drag or Shift + left-drag to pan. **Fit** restores the entire map. Hover to preview the rounded collision row and collision type for a left click. The start Y field retains fractional precision. When the right-click goal row differs, it appears separately in gold.
+Scroll over the map to zoom around the pointer, or use **−** and **+** to zoom around the center. Middle-drag or Shift + left-drag to pan. **Fit** restores the entire map. Hover to see the exact Y, the rounded start row and the integer goal row.
+
+Left-drag the start or right-drag the goal. The dashed marker previews the position that will be saved on release. Press **Esc** or release outside the map to cancel. Under **Route → Snap**, both switches are on by default and work independently.
+
+- **Start** preserves the exact Y of a free point. When snapping out of a blocked cell, it also checks for a stable resting height on a solid floor.
+- **Goal** drops the fractional part of Y. It accepts free pixels and warps unless a solid or killer blocks them.
+- Snapping uses the nearest eligible point within 32 map pixels. If no point qualifies, the previous coordinates and search results stay intact. Disable the relevant switch for unrestricted map selection. Typed coordinates always bypass snapping.
 
 At 4× or higher, squares mark individual frame positions along the route. Ctrl + left-click on the map to inspect the nearest frame. If a route revisits a pixel, the inspector prefers the visit closest to its current frame.
 
@@ -60,14 +66,14 @@ After either search, choose **Inspect frames**. Press **?** to show shortcuts. F
 
 - Drag the trajectory, input strip or overview to seek. Use **← / →** for one frame, **Home / End** for the endpoints and **Space** to play or pause. **Shift + ← / →** moves between events matching the selected filter.
 - Click the frame display or press **Ctrl + G**. Enter a frame (`90`, `F090`) or offset (`+5`, `-5`) and press **Enter**. **Esc** cancels. Use **Page Up / Page Down** to switch routes. The event counter shows matches through the current frame out of all matches.
-- For a map route, compare the complete path with the 4× view around the current collision pixel. Y is rounded. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
+- For a map route, compare the complete path with the 4× view around the current position. The readout and trajectory use the simulated double-precision Y. Collision checks use its rounded row. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
 - For precise alignment, inspect the float32 Y and vertical speed. The ruler counts representable float values to the target in ULPs. The stable range shows where the player can stand on this floor. Reaching the target while moving and coming to rest can occur on different frames.
 
 ### Compare routes
 
 With multiple results, choose **Compare** and select a reference route. Blue lines show the reference path, the blue circle marks its current position and thin blue bars below the active inputs show its keys. **Same frame** matches frame numbers. **Jump N** aligns the Nth jump press on each route, including same-frame taps.
 
-Click **Keys** or **XY** to jump to the first different input or rounded position in the overlapping interval. A dash means there is no such difference in that interval. Outside it, the reference cursor disappears. **End compare** restores the previous frame and filter of each route. The primary route picker controls macro export.
+Click **Keys** or **XY** to jump to the first different input or position in the overlapping interval. **XY** detects different Y values even within a single collision row. A dash means there is no such difference in that interval. Outside it, the reference cursor disappears. **End compare** restores the previous frame and filter of each route. The primary route picker controls macro export.
 
 ## Performance
 Measured on the maps in `TestBrute/jmaps`, against the state of the search before the optimisation pass:

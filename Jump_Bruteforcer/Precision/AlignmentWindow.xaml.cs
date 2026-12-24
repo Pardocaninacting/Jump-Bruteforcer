@@ -18,7 +18,7 @@ public partial class AlignmentWindow : Window
         InitializeComponent();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         XBox.Text = x.ToString(CultureInfo.InvariantCulture);
-        StartBox.Text = start.ToString("R", CultureInfo.InvariantCulture);
+        StartBox.Text = CoordinateText.Exact(start);
         Loaded += (_, _) => TargetBox.Focus();
         Closed += (_, _) => running?.Cancel();
     }
