@@ -8,6 +8,39 @@ namespace TestBrute;
 public class TestFrameTrack
 {
     [Fact]
+    public void ComparisonAlignsJumpPressesWithoutMovingEitherCursor()
+    {
+        var a = new FrameTrack(new[] { Jump | Release, Right, Jump, Neutral },
+            new Point[] { new(), new(0, 1), new(1, 1), new(1, 2), new(1, 3) }, "");
+        var b = new FrameTrack(new[] { Neutral, Jump | Release, Left, Jump },
+            new Point[] { new(), new(), new(0, 1), new(-1, 1), new(-1, 2) }, "");
+        a.Seek(2);
+        b.Seek(4);
+        Assert.Equal(new[] { 0, 1, 1 }, RouteComparison.Offsets(a, b));
+        Assert.Equal(new[] { 0, -1, -1 }, RouteComparison.Offsets(b, a));
+        var aligned = new RouteComparison(a, b, 1);
+        Assert.Equal(2, aligned.FirstInput);
+        Assert.Equal(2, aligned.FirstPosition);
+        Assert.Equal(3, aligned.ReferenceFrame(2));
+        Assert.Null(aligned.ReferenceFrame(4));
+        Assert.Null(new RouteComparison(b, a, -1).ReferenceFrame(0));
+        Assert.Equal((2, 4), (a.Frame, b.Frame));
+    }
+
+    [Fact]
+    public void ComparisonDistinguishesKeysFromPositionsWithinOverlap()
+    {
+        var a = new FrameTrack(new[] { Left, Neutral }, new Point[3], "");
+        var b = new FrameTrack(new[] { Right }, new Point[2], "");
+        var comparison = new RouteComparison(a, b, 0);
+        Assert.Equal(1, comparison.FirstInput);
+        Assert.Null(comparison.FirstPosition);
+        Assert.Null(comparison.ReferenceFrame(2));
+        Assert.Null(new RouteComparison(a, a, 0).FirstInput);
+        Assert.Equal(new[] { 0 }, RouteComparison.Offsets(a, b));
+    }
+
+    [Fact]
     public void InspectingRepeatedPositionsPrefersTheCurrentVisit()
     {
         var points = new[] { new Point(1, 2), new Point(4, 2), new Point(1, 2), new Point(1, 3) };

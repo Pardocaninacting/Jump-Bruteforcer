@@ -9,6 +9,7 @@ public sealed class FramePlot : ScrubSurface
 {
     private FrameTrack track = null!;
     private Rect bounds;
+    private RouteComparison? comparison;
     private Point[] points = Array.Empty<Point>();
     internal bool IsDetail { get; set; }
     internal bool FullMap { get; set; }
@@ -16,12 +17,15 @@ public sealed class FramePlot : ScrubSurface
     internal ImageSource? MapImage { get; set; }
     internal ImageSource? Heat { get; set; }
 
-    internal void SetTrack(FrameTrack value)
+    internal void SetTrack(FrameTrack value, RouteComparison? overlay = null)
     {
         track = value;
+        comparison = overlay;
         points = new Point[track.Points.Count];
         bounds = Rect.Empty;
         foreach (var p in track.Points) bounds.Union(p);
+        if (overlay != null)
+            foreach (var p in overlay.Reference.Points) bounds.Union(p);
     }
 
     protected override int? Locate(Point point, bool first)
@@ -127,7 +131,26 @@ public sealed class FramePlot : ScrubSurface
             Point p = track.Points[i];
             points[i] = new Point(X(p.X + .5), Y(p.Y + .5));
         }
+        Point Project(Point p) => new(X(p.X + .5), Y(p.Y + .5));
+        if (comparison != null)
+        {
+            var route = comparison.Reference.Points;
+            var geometry = new StreamGeometry();
+            using (var path = geometry.Open())
+            {
+                path.BeginFigure(Project(route[0]), false, false);
+                for (int i = 1; i < route.Count; i++) path.LineTo(Project(route[i]), true, true);
+            }
+            geometry.Freeze();
+            dc.DrawGeometry(null, Pen(Blue, IsDetail ? 3 : 2), geometry);
+        }
         DrawPath(dc, w, h);
+        if (comparison?.ReferenceFrame(track.Frame) is int other)
+        {
+            var cursor = Project(comparison.Reference.Points[other]);
+            dc.DrawEllipse(null, Pen(Background, 4), cursor, 6, 6);
+            dc.DrawEllipse(null, Pen(Blue, 2), cursor, 6, 6);
+        }
         dc.Pop();
         if (IsDetail)
         {

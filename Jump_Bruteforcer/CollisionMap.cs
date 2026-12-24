@@ -66,6 +66,9 @@ namespace Jump_Bruteforcer
             }
 
         }
+        internal bool ReachesGoal(int x, int row, (int x, int y) goal) =>
+            (Math.Abs(x - goal.x) <= 1 && row == goal.y) || onWarp(x, row);
+
         public bool onWarp(int x, double y)
         {
             int yRounded = (int)Math.Round(y);

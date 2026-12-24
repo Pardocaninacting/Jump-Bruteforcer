@@ -50,6 +50,61 @@ namespace TestBrute
             End(map, (sx, sy, gx, gy, name), macro).Goal.Should().BeTrue();
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void EveryAlternativeReplaysToTheOriginalTarget(bool optimal)
+        {
+            var map = Parser.Parse(File.ReadAllText(@"..\..\..\jmaps\tomo.jmap"));
+            var search = new Search((410, 407.4), (476, 343), map.CollisionMap)
+            {
+                CollectEqualSolutions = true, UseLayeredBfs = optimal
+            };
+            bool previous = Player.AllowNudge;
+            try
+            {
+                search.AllowNudge = true;
+                var result = search.RunAStar();
+                Assert.True(result.Success);
+                Assert.NotEmpty(search.Candidates);
+                Assert.Equal(search.Candidates[0].Macro, result.Macro);
+                foreach (var candidate in search.Candidates)
+                {
+                    search.SelectedCandidateIndex = candidate.Index - 1;
+                    Assert.Equal((476, 343), (search.GoalX, search.GoalY));
+                    var end = End(map, (410, 407.4, 476, 343, "tomo"), ParseMacro(search.Macro));
+                    Assert.True(end.Goal, $"{candidate.Label} ended at ({end.X},{end.Y})");
+                    Assert.Equal(new Point(end.X, end.Y), search.PlayerPath[^1]);
+                }
+            }
+            finally { Player.AllowNudge = previous; }
+        }
+
+        [Fact]
+        public void LandingOnePixelAwayPreservesTheRequestedGoalOnRepeat()
+        {
+            var map = Parser.Parse(File.ReadAllText(@"..\..\..\jmaps\tomo.jmap"));
+            var search = new Search((410, 407.4), (475, 343), map.CollisionMap);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.True(search.RunAStar().Success);
+                Assert.Equal(new Point(476, 343), search.PlayerPath[^1]);
+                Assert.Equal((475, 343), (search.GoalX, search.GoalY));
+            }
+        }
+
+        [Fact]
+        public void GoalToleranceDoesNotMoveWithTheLastLanding()
+        {
+            var map = new CollisionMap(new Dictionary<(int, int), CollisionType> { [(480, 344)] = CollisionType.Warp }, null);
+            var target = (476, 343);
+            Assert.False(map.ReachesGoal(474, 343, target));
+            Assert.True(map.ReachesGoal(475, 343, target));
+            Assert.True(map.ReachesGoal(477, 343, target));
+            Assert.False(map.ReachesGoal(478, 343, target));
+            Assert.True(map.ReachesGoal(480, 344, target));
+        }
+
         [Fact]
         [Trait("Category", "Bench")]
         public void ProbeMacroRoundTrip()

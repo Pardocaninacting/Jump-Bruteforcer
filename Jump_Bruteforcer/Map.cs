@@ -190,7 +190,9 @@ namespace Jump_Bruteforcer
             foreach (string e in Enum.GetNames(typeof(ObjectType)))
             {
                 ObjectType o = (ObjectType)Enum.Parse(typeof(ObjectType), e);
-                BitmapSource img = GetImage(e.ToLower());
+                BitmapSource img = GetImage(e.ToLowerInvariant());
+                // Cache immutable sprites so a later map can use them on a different dispatcher.
+                img.Freeze();
 
                 toImage.Add(o, img);
                 toHitbox.Add(o, GetHitbox(img));
@@ -225,7 +227,7 @@ namespace Jump_Bruteforcer
                 Uri path = new Uri(@$"pack://application:,,,/Jump Bruteforcer;component/images/{fileName}.png", UriKind.Absolute);
                 return new BitmapImage(path);
             }
-            catch (IOException e)
+            catch (IOException)
             {
 
                 return BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 0, 0, 0, 0 }, 4);

@@ -57,6 +57,7 @@ namespace Jump_Bruteforcer
 
     public class Search : INotifyPropertyChanged
     {
+        internal SearchMonitor? Monitor { get; set; }
         private (int x, double y) start;
         private (int x, int y) goal;
         private string _strat = "";
@@ -305,6 +306,7 @@ namespace Jump_Bruteforcer
 
             while (NewPositions.Count > 0)
             {
+                Monitor?.Cancellation.ThrowIfCancellationRequested();
                 Temp = new HashSet<(int X, int Y)>(NewPositions);
                 NewPositions.Clear();
 
@@ -337,6 +339,7 @@ namespace Jump_Bruteforcer
 
         public SearchResult RunAStar()
         {
+            Monitor?.Begin("Preparing map");
             PlayerNode.RerollSeed = (Reroll || CandidateCount > 1) ? Random.Shared.Next(1, int.MaxValue) : 0;
             SearchResult result;
             try
@@ -349,7 +352,8 @@ namespace Jump_Bruteforcer
                 PlayerNode.RerollSeed = 0;
             }
             CollectCandidates(result);
-            return result;        }
+            return result.Success ? new SearchResult(Strat, Macro, true, result.Visited) : result;
+        }
 
         /// <summary>
         /// Runs the search again with a shuffled successor order and keeps the equally short routes
@@ -367,7 +371,8 @@ namespace Jump_Bruteforcer
 
             // The panels keep describing the first search; the extra time it takes to look for more
             // solutions is added to it, so the reported time is the time the user actually waited.
-            int frames = lastInputs.Count;
+            var primaryInputs = lastInputs;
+            int frames = primaryInputs.Count;
             string firstVisited = NodesVisited;
             TimeSpan firstElapsed = SearchElapsed;
             int threshold = Math.Max(1, frames / 10);
@@ -379,10 +384,12 @@ namespace Jump_Bruteforcer
             int misses = 0;
             for (int attempt = 1; attempt < CandidateCount * 3 && gathered.Count < CandidateCount && misses < 5; attempt++)
             {
+                Monitor?.Begin($"Alternative routes · pass {attempt}");
                 PlayerNode.RerollSeed = Random.Shared.Next(1, int.MaxValue);
                 try
                 {
-                    if (UseLayeredBfs) RunLayered(); else RunNodeSearch();
+                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false);
+                    if (!retry.Success) break;
                 }
                 finally
                 {
@@ -404,6 +411,7 @@ namespace Jump_Bruteforcer
                 // ordinary single solution search anything at all.
                 for (int round = 0; CandidateCount > 1 && round < CandidateCount && gathered.Count < CandidateCount * 2; round++)
                 {
+                    Monitor?.Begin($"Jump timing · pass {round + 1}");
                     int jump = LastJumpFrame(lastInputs);
                     if (jump < 0)
                     {
@@ -411,8 +419,8 @@ namespace Jump_Bruteforcer
                     }
                     exclusions.Add((jump + 1, Input.Jump));
                     PlayerNode.RerollSeed = 0;
-                    if (UseLayeredBfs) RunLayered(); else RunNodeSearch();
-                    if (Strat == "SEARCH FAILURE" || lastInputs.Count - frames > MaxVariantFrames)
+                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false);
+                    if (!retry.Success || lastInputs.Count - frames > MaxVariantFrames)
                     {
                         break;
                     }
@@ -433,7 +441,8 @@ namespace Jump_Bruteforcer
             // this one reaches everything the sweep can time differently.
             if (CandidateCount > 1)
             {
-                var collector = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound);
+                Monitor?.Begin("Alternative routes · layered search");
+                var collector = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound) { Monitor = Monitor };
                 var sweepWork = new LinkedList<List<(int Depth, Input Mask)>>();
                 var sweepTried = new HashSet<string>();
                 sweepWork.AddLast(new List<(int Depth, Input Mask)>());
@@ -495,13 +504,16 @@ namespace Jump_Bruteforcer
             // Slower spellings of the shortest route: every input is held one frame longer at a time
             // and the whole thing is replayed, so only the variants that still reach the goal are
             // kept.
-            AddTimingVariants(gathered, frames, seen);
+            if (CandidateCount > 1) Monitor?.Begin("Checking replays");
+            AddTimingVariants(gathered, primaryInputs, seen);
             extra.Stop();
 
             // One entry per vertical structure, the fewest changes of that structure, best first.
             var groups = new Dictionary<string, SolutionCandidate>();
             foreach (SolutionCandidate candidate in gathered)
             {
+                // Validate the actual exported inputs against the requested goal, before ranking.
+                if (candidate.Points.Count != candidate.Frames + 1 || !ReachesGoal(candidate.Inputs)) continue;
                 if (groups.TryGetValue(candidate.Structure, out SolutionCandidate? kept))
                 {
                     kept.Variants++;
@@ -518,6 +530,7 @@ namespace Jump_Bruteforcer
             }
             // The sweep can come back shorter than the search the collection started from, so the
             // cost of each entry is measured against the shortest one that was actually found.
+            if (groups.Count == 0) throw new InvalidOperationException("No replay reached the requested goal or a warp.");
             int shortest = groups.Values.Min(c => c.Frames);
             foreach (SolutionCandidate candidate in groups.Values.OrderBy(c => c.Frames).ThenBy(c => c.Runs))
             {
@@ -526,7 +539,6 @@ namespace Jump_Bruteforcer
                     candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs });
             }
 
-            Show(Candidates[0]);
             SelectedCandidateIndex = 0;
             NodesVisited = firstVisited;
             SearchElapsed = firstElapsed + extra.Elapsed;
@@ -562,7 +574,7 @@ namespace Jump_Bruteforcer
         /// the whole thing is replayed, so only the variants that still reach the goal are kept.
         /// Distances are not filtered here, the vertical structure is what separates them.
         /// </summary>
-        private void AddTimingVariants(List<SolutionCandidate> gathered, int frames, HashSet<string> seen)
+        private void AddTimingVariants(List<SolutionCandidate> gathered, List<Input> best, HashSet<string> seen)
         {
             if (CandidateCount <= 1)
             {
@@ -571,7 +583,7 @@ namespace Jump_Bruteforcer
             }
             const int MaxExtraFrames = 8;
             int cap = CandidateCount * 3;
-            var best = new List<Input>(lastInputs);
+            int frames = best.Count;
             for (int index = 0; index < best.Count && gathered.Count < cap; index++)
             {
                 for (int pad = 1; pad <= MaxExtraFrames && gathered.Count < cap; pad++)
@@ -600,8 +612,9 @@ namespace Jump_Bruteforcer
         }
 
         /// <summary>Replays the inputs and reports whether the kid finishes the screen.</summary>
-        private bool ReachesGoal(List<Input> inputs)
+        private bool ReachesGoal(IReadOnlyList<Input> inputs)
         {
+            Monitor?.Cancellation.ThrowIfCancellationRequested();
             PlayerNode current = new(start.x, start.y, startingVSpeed);
             foreach (Input input in inputs)
             {
@@ -612,7 +625,7 @@ namespace Jump_Bruteforcer
                 }
                 current = next;
             }
-            return Math.Abs(current.State.X - goal.x) <= 1 && current.State.RoundedY == goal.y;
+            return CollisionMap.ReachesGoal(current.State.X, current.State.RoundedY, goal);
         }
 
         /// <summary>
@@ -704,7 +717,9 @@ namespace Jump_Bruteforcer
         /// Layered grouped BFS. Optimal, and it shares one vertical simulation between every state
         /// that has the same exact vertical state, which is where most of the speedup comes from.
         /// </summary>
-        public SearchResult RunLayered()
+        public SearchResult RunLayered() => RunLayered(true);
+
+        private SearchResult RunLayered(bool draw)
         {
             var startTime = Stopwatch.GetTimestamp();
             FloodFillElapsed = TimeSpan.Zero;
@@ -726,13 +741,15 @@ namespace Jump_Bruteforcer
             FloodFill();
             FloodFillElapsed = Stopwatch.GetElapsedTime(startTime);
             var layeredStart = Stopwatch.GetTimestamp();
-            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise);
+            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise) { Monitor = Monitor };
             List<Input>? inputs;
             if (LayeredUsesAStarBound)
             {
-                SearchResult reference = RunNodeSearch();
+                if (draw) Monitor?.Begin("A* · finding frame limit");
+                SearchResult reference = RunNodeSearch(false);
                 List<Input> referenceInputs = lastInputs;
                 uint bound = reference.Success ? (uint)ParseFrames(Strat) : uint.MaxValue;
+                if (draw) Monitor?.Begin("Optimal · layered search");
                 inputs = bound == uint.MaxValue ? null : layered.RunWithBound(bound);
                 // The sweep carries a per state minimum of the input changes, but its
                 // deduplication only keeps the first arrival, so it can come out more verbose than
@@ -745,6 +762,7 @@ namespace Jump_Bruteforcer
             }
             else
             {
+                if (draw) Monitor?.Begin("Optimal · beam and layered search");
                 inputs = layered.Run(Math.Max(1, BeamWidth));
             }
             LayeredElapsed = Stopwatch.GetElapsedTime(layeredStart);
@@ -755,8 +773,11 @@ namespace Jump_Bruteforcer
             VisitedPlaneCount = 0;
             NodesVisited = layered.VisitedStates.ToString();
             TimeTaken = LayeredElapsed.ToString(@"dd\:hh\:mm\:ss\.ff");
-            VisualizeSearch.CountStates(layered.ClosedStates);
-            VisualizeSearch.HeuristicMap(GoalDistance);
+            if (draw)
+            {
+                VisualizeSearch.CountStates(layered.ClosedStates);
+                VisualizeSearch.HeuristicMap(GoalDistance);
+            }
 
             if (inputs == null)
             {
@@ -776,12 +797,10 @@ namespace Jump_Bruteforcer
             lastInputs = inputs;
             Macro = SearchOutput.GetMacro(inputs);
             Strat = $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\nHorizontal inputs:\n{SearchOutput.GetHorizontalInputString(inputs)}\n\nInputs per frame:\n{SearchOutput.GetInputString(inputs)}";
-            var end = points.Last();
-            (GoalX, GoalY) = ((int)Math.Round(end.X), (int)Math.Round(end.Y));
             return new SearchResult(Strat, Macro, true, layered.VisitedStates);
         }
 
-        private SearchResult RunNodeSearch()
+        private SearchResult RunNodeSearch(bool draw = true)
         {
             var startTime = Stopwatch.GetTimestamp();
             FloodFillElapsed = TimeSpan.Zero;
@@ -836,11 +855,14 @@ namespace Jump_Bruteforcer
 
             if (rootDistance != uint.MaxValue)
             {
+                if (draw) Monitor?.Begin("A* search");
+                int expanded = 0;
                 bool rootVisited = false;
                 while (openSet.TryPop(out SearchNode v, out uint vCost))
                 {
+                    if ((expanded++ & 4095) == 0) Monitor?.Check(visitedStateKeys.Count);
                     State vState = v.State;
-                    if (v.IsGoal(goal) || CollisionMap.onWarp(v.X, v.Y))
+                    if (CollisionMap.ReachesGoal(v.X, v.RoundedY, goal))
                     {
                         SearchElapsed = Stopwatch.GetElapsedTime(searchStartTime);
                         (List<Input> inputs, PointCollection _) = SearchOutput.GetPath(root, v.NodeIndex, pathLinks, CollisionMap);
@@ -857,10 +879,11 @@ namespace Jump_Bruteforcer
                         Strat = $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\nHorizontal inputs:\n{SearchOutput.GetHorizontalInputString(inputs)}\n\nInputs per frame:\n{SearchOutput.GetInputString(inputs)}";
                         PlayerPath = points;
 
-                        var optimalGoal = points.Last();
-                        (GoalX, GoalY) = ((int)Math.Round(optimalGoal.X), (int)Math.Round(optimalGoal.Y));
-                        VisualizeSearch.CountStates(openSet, ExtractCounts());
-                        VisualizeSearch.HeuristicMap(GoalDistance);
+                        if (draw)
+                        {
+                            VisualizeSearch.CountStates(openSet, ExtractCounts());
+                            VisualizeSearch.HeuristicMap(GoalDistance);
+                        }
                         nodesVisited = visitedStateKeys.Count;
                         NodesVisited = nodesVisited.ToString();
                         CaptureVisitedStorage(visitedStateKeys);
@@ -928,8 +951,11 @@ namespace Jump_Bruteforcer
             
             SearchElapsed = Stopwatch.GetElapsedTime(searchStartTime);
             Strat = "SEARCH FAILURE";
-            VisualizeSearch.CountStates(openSet, ExtractCounts());
-            VisualizeSearch.HeuristicMap(GoalDistance);
+            if (draw)
+            {
+                VisualizeSearch.CountStates(openSet, ExtractCounts());
+                VisualizeSearch.HeuristicMap(GoalDistance);
+            }
             nodesVisited = visitedStateKeys.Count;
             NodesVisited = nodesVisited.ToString();
             CaptureVisitedStorage(visitedStateKeys);

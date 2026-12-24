@@ -20,6 +20,25 @@ namespace TestBrute
             this.output = output;
         }
 
+        [Fact]
+        [Trait("Category", "Bench")]
+        public void MeasureNodeAndInputAllocations()
+        {
+            const int count = 10_000;
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            var nodes = new PlayerNode[count];
+            for (int i = 0; i < count; i++) nodes[i] = new PlayerNode(0, 566.65, 3.375);
+            long middle = GC.GetAllocatedBytesForCurrentThread();
+            var inputs = new List<Input>(count);
+            for (int i = 0; i < count; i++) inputs.Add(Input.Right);
+            long end = GC.GetAllocatedBytesForCurrentThread();
+            GC.KeepAlive(nodes);
+            GC.KeepAlive(inputs);
+            output.WriteLine($"Bytes per element including storage: nodes {(middle - start) / (double)count:F3}, inputs {(end - middle) / (double)count:F3}");
+            Assert.InRange(middle - start, 1L, count * 88L);
+            Assert.InRange(end - middle, 1L, count + 256L);
+        }
+
         public static (int x, double y, int gx, int gy, string name, bool big)[] Cases =
         {
             (753, 567.4, 743, 119, "nameless", true),

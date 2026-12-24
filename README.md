@@ -11,7 +11,7 @@ Instead, it is a transformation of the original visuals, the way it would look t
 
 1. Choose **Import map** and open a JMAP, CMAP or GM82 `instances.txt` file.
 2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
-3. Choose **Start search**. Switch between **Map**, **Visits** (states explored) and **Heuristic** (estimated distance to the goal). The status bar shows visited nodes and elapsed search time.
+3. Choose **Start search**. The status bar shows the current phase, nodes visited in that pass and elapsed time. **Cancel** stops the current job. After completion, **Visits**, **Heuristic** and the node count describe the primary search. Elapsed time includes collecting and checking alternatives.
 4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Editing a route or changing maps clears the previous result.
 
 ### Search options
@@ -20,13 +20,13 @@ Instead, it is a transformation of the original visuals, the way it would look t
 - **Prefer concise notation** removes unnecessary direction inputs. Optimal mode also favors fewer input changes at the same frame count.
 - **Disable cactus** allows at most one jump release per press.
 - **Allow A/D (d-trick)** permits a one-pixel nudge on a block or platform in engines that support it. The cost setting applies to the default search. Optimal mode minimizes frames.
-- **Collect alternative routes** lists distinct jump patterns. Choose a route to update the path, notation and macro together. A positive frame delta shows the cost over the shortest route found.
+- **Collect alternative routes** lists distinct jump patterns. Choose a route to update the path, notation and macro together. A positive frame delta shows the cost over the shortest route found. All candidates replay against the original goal (X within one pixel, rounded Y equal) or a warp. The goal fields keep the requested coordinates.
 
-Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`.
+Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`. Canceling a batch keeps completed exports and stops the remaining rooms.
 
 ### Map navigation
 
-Scroll over the map to zoom around the pointer, or use **−** and **+** to zoom around the center. Middle-drag or Shift + left-drag to pan. **Fit** restores the entire map. Hover to read the pixel coordinates and highest-priority collision type. The start Y field retains fractional precision.
+Scroll over the map to zoom around the pointer, or use **−** and **+** to zoom around the center. Middle-drag or Shift + left-drag to pan. **Fit** restores the entire map. Hover to preview the rounded collision row and collision type for a left click. The start Y field retains fractional precision. When the right-click goal row differs, it appears separately in gold.
 
 At 4× or higher, squares mark individual frame positions along the route. Ctrl + left-click on the map to inspect the nearest frame. If a route revisits a pixel, the inspector prefers the visit closest to its current frame.
 
@@ -62,6 +62,12 @@ After either search, choose **Inspect frames**. Press **?** to show shortcuts. F
 - Click the frame display or press **Ctrl + G**. Enter a frame (`90`, `F090`) or offset (`+5`, `-5`) and press **Enter**. **Esc** cancels. Use **Page Up / Page Down** to switch routes. The event counter shows matches through the current frame out of all matches.
 - For a map route, compare the complete path with the 4× view around the current collision pixel. Y is rounded. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
 - For precise alignment, inspect the float32 Y and vertical speed. The ruler counts representable float values to the target in ULPs. The stable range shows where the player can stand on this floor. Reaching the target while moving and coming to rest can occur on different frames.
+
+### Compare routes
+
+With multiple results, choose **Compare** and select a reference route. Blue lines show the reference path, the blue circle marks its current position and thin blue bars below the active inputs show its keys. **Same frame** matches frame numbers. **Jump N** aligns the Nth jump press on each route, including same-frame taps.
+
+Click **Keys** or **XY** to jump to the first different input or rounded position in the overlapping interval. A dash means there is no such difference in that interval. Outside it, the reference cursor disappears. **End compare** restores the previous frame and filter of each route. The primary route picker controls macro export.
 
 ## Performance
 Measured on the maps in `TestBrute/jmaps`, against the state of the search before the optimisation pass:

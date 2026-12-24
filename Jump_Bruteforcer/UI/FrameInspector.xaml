@@ -18,7 +18,7 @@
     </Window.Resources>
     <Grid x:Name="Layout" Margin="12,0,12,10" SizeChanged="LayoutChanged">
         <Grid.RowDefinitions>
-            <RowDefinition Height="54"/><RowDefinition/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="54"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <DockPanel>
             <Image Source="{x:Static local:App.Logo}" Width="36" Height="36" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -26,6 +26,8 @@
             <Button DockPanel.Dock="Right" VerticalAlignment="Center" IsCancel="True" Content="Close"/>
             <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="?" ToolTip="Keyboard shortcuts · ?"
                     AutomationProperties.Name="Keyboard shortcuts" Click="ToggleHelp" Margin="0,0,6,0"/>
+            <Button x:Name="Compare" DockPanel.Dock="Right" VerticalAlignment="Center" Click="ToggleCompare" Content="Compare"
+                    MinWidth="92" Margin="0,0,8,0" ToolTip="Overlay another route and compare inputs"/>
             <ComboBox x:Name="Picker" DockPanel.Dock="Right" VerticalAlignment="Center" Width="285" Margin="10,0"
                       ItemTemplate="{StaticResource RouteLabel}" SelectionChanged="RouteChanged" AutomationProperties.Name="Route"/>
             <TextBlock x:Name="FileLabel" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontFamily="{StaticResource Numeric}"
@@ -101,7 +103,25 @@
                 <UniformGrid Grid.Row="5" Rows="1" x:Name="Keys" Margin="9,0,9,10"/>
             </Grid>
         </Grid>
-        <Grid Grid.Row="2" Margin="0,8,0,0">
+        <Border x:Name="CompareBar" Grid.Row="2" Margin="0,6,0,0" Style="{StaticResource Bar}" Visibility="Collapsed">
+            <DockPanel>
+                <TextBlock Text="Reference" Foreground="{StaticResource Direction}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="ReferencePicker" Width="156" SelectionChanged="ReferenceChanged" AutomationProperties.Name="Reference route">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding ReferenceLabel}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox x:Name="SyncPicker" Width="116" Margin="8,0,12,0" SelectionChanged="SyncChanged"
+                          AutomationProperties.Name="Align routes by frame or jump"/>
+                <Button x:Name="KeyDiff" MinWidth="92" Padding="6,0" Click="Difference_Click" ToolTip="First different input in the overlap"/>
+                <Button x:Name="PointDiff" MinWidth="92" Padding="6,0" Click="Difference_Click" Margin="6,0,8,0"
+                        ToolTip="First different position in the overlap"/>
+                <TextBlock x:Name="ReferenceInfo" Foreground="{StaticResource Direction}" FontFamily="{StaticResource Numeric}"
+                           TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Row="3" Margin="0,8,0,0">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Border Style="{StaticResource Bar}">
                 <DockPanel>
@@ -144,7 +164,7 @@
             </Border>
             <ui:FrameTape Grid.Row="1" x:Name="Tape" ClipToBounds="True" Cursor="Cross" AutomationProperties.Name="Input timeline and overview"/>
         </Grid>
-        <Border x:Name="HelpOverlay" Grid.RowSpan="3" Background="#99000000" Visibility="Collapsed"
+        <Border x:Name="HelpOverlay" Grid.RowSpan="4" Background="#99000000" Visibility="Collapsed"
                 MouseLeftButtonDown="ToggleHelp">
             <Border Style="{StaticResource Section}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
                 <StackPanel>

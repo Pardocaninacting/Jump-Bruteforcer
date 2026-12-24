@@ -2,6 +2,8 @@ using Jump_Bruteforcer.UI;
 using Microsoft.Win32;
 using Microsoft.WindowsAPICodePack.Dialogs;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Windows.Threading;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,10 +20,12 @@ public partial class MainWindow : Window
     private FrameTrack[]? tracks;
     private readonly MapViewport viewport = new();
     private Point? panStart;
+    private CancellationTokenSource? running;
 
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => running?.Cancel();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         search = new Search((200, 200), (300, 300), new CollisionMap(new Dictionary<(int, int), CollisionType>(), null));
@@ -121,27 +125,61 @@ public partial class MainWindow : Window
             SetStatus("Check the coordinates and initial speed. X ranges from 0 to 800 and Y from 0 to 608.", "ErrorColor");
             return;
         }
+        using var request = new CancellationTokenSource();
+        running = request;
         SetBusy(true);
         try
         {
             ClearResult();
-            await SolveAsync();
+            await SolveAsync(request.Token);
         }
+        catch (OperationCanceledException) { SetStatus("Search canceled", "Muted"); }
         catch (Exception ex) { SetStatus(ex.Message, "ErrorColor"); }
-        finally { SetBusy(false); }
+        finally { running = null; SetBusy(false); }
     }
 
     private void SetBusy(bool value)
     {
         busy = value;
-        WorkspaceRoot.IsEnabled = !value;
+        Toolbar.IsEnabled = WorkArea.IsEnabled = !value;
+        CancelSearch.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        CancelSearch.IsEnabled = value;
         RunButton.Content = value ? "Searching…" : "Start search";
     }
 
-    private async Task<bool> SolveAsync()
+    private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        SetStatus("Searching " + FileName.Text + "…", "Accent");
-        var result = await SearchJob.RunAsync(search);
+        CancelSearch.IsEnabled = false;
+        SetStatus("Canceling…", "Accent");
+        running?.Cancel();
+    }
+
+    private async Task<bool> SolveAsync(CancellationToken token, string prefix = "")
+    {
+        var monitor = new SearchMonitor(token);
+        var elapsed = Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        void RefreshProgress()
+        {
+            if (token.IsCancellationRequested) return;
+            SetStatus($"{prefix}{monitor.Phase} · {FileName.Text}", "Accent");
+            NodeCount.Text = monitor.Visited.ToString("N0");
+            Duration.Text = $"{elapsed.Elapsed.TotalSeconds:0.00} s";
+        }
+        timer.Tick += (_, _) => RefreshProgress();
+        RefreshProgress();
+        timer.Start();
+        Search result;
+        try
+        {
+            result = await SearchJob.RunAsync(search, monitor);
+            token.ThrowIfCancellationRequested();
+        }
+        finally
+        {
+            timer.Stop();
+            Duration.Text = $"{elapsed.Elapsed.TotalSeconds:0.00} s";
+        }
         search.PropertyChanged -= SearchChanged;
         search = result;
         search.PropertyChanged += SearchChanged;
@@ -149,7 +187,6 @@ public partial class MainWindow : Window
         hasResults = true;
         UpdateFrameDots();
         NodeCount.Text = long.TryParse(search.NodesVisited, out var count) ? count.ToString("N0") : search.NodesVisited;
-        Duration.Text = $"{search.SearchElapsed.TotalSeconds:0.00} s";
         SolutionHint.Visibility = Visibility.Collapsed;
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
@@ -174,13 +211,24 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok) return;
         var rooms = dialog.FileNames.ToArray();
         string output = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump Bruteforcer macros");
+        await SolveRoomsAsync(rooms, output);
+    }
+
+    private async Task SolveRoomsAsync(string[] rooms, string output)
+    {
         int saved = 0;
+        using var request = new CancellationTokenSource();
+        running = request;
         SetBusy(true);
         try
         {
-            foreach (string room in rooms)
+            for (int i = 0; i < rooms.Length; i++)
             {
-                if (!IsLoaded) return;
+                string room = rooms[i];
+                string prefix = $"Room {i + 1}/{rooms.Length} · ";
+                SetStatus(prefix + Path.GetFileName(room), "Accent");
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                request.Token.ThrowIfCancellationRequested();
                 try
                 {
                     var file = Path.Join(room, "instances.txt");
@@ -188,20 +236,25 @@ public partial class MainWindow : Window
                     if (!map.hasPlayerStart || !map.hasWarp) continue;
                     string name = Path.GetFileName(room);
                     ShowMap(map, Path.Join(name, "instances.txt"));
-                    if (!ValidStart() || !await SolveAsync()) continue;
-                    if (!IsLoaded) return;
+                    if (!ValidStart() || !await SolveAsync(request.Token, prefix)) continue;
+                    request.Token.ThrowIfCancellationRequested();
                     Directory.CreateDirectory(output);
                     File.WriteAllText(Path.Join(output, name + ".txt"), search.Macro);
                     SetBusy(false);
                     ExportImage(Path.Join(output, name + ".png"));
                     saved++;
                 }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, Path.GetFileName(room)); }
                 finally { SetBusy(true); }
             }
             SetStatus($"Exported {saved} of {rooms.Length} rooms to {output}", saved == rooms.Length ? "GoalColor" : "Muted");
         }
-        finally { SetBusy(false); }
+        catch (OperationCanceledException)
+        {
+            SetStatus($"Batch canceled · {saved} of {rooms.Length} rooms exported", "Muted");
+        }
+        finally { running = null; SetBusy(false); }
     }
 
     private void ExportImage(string file)
@@ -326,8 +379,6 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private static bool InsideMap(Point p) => p.X >= 0 && p.X < Map.WIDTH && p.Y >= 0 && p.Y < Map.HEIGHT;
-
     private void MapDown(object sender, MouseButtonEventArgs e)
     {
         Point cursor = e.GetPosition(MapHost);
@@ -343,18 +394,17 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        var point = viewport.ToMap(cursor);
-        if (!InsideMap(point)) return;
+        if (viewport.Pick(cursor) is not MapPick pick) return;
         if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Control)
         {
             e.Handled = true;
-            InspectRoute(point - new Vector(.5, .5));
+            InspectRoute(viewport.ToMap(cursor) - new Vector(.5, .5));
             return;
         }
-        if (e.ChangedButton == MouseButton.Left)
-            (search.StartX, search.StartY) = ((int)point.X, point.Y);
+        if (e.ChangedButton == MouseButton.Left && pick.ValidStart)
+            (search.StartX, search.StartY) = (pick.X, pick.StartY);
         else if (e.ChangedButton == MouseButton.Right)
-            (search.GoalX, search.GoalY) = ((int)point.X, (int)point.Y);
+            (search.GoalX, search.GoalY) = (pick.X, pick.GoalRow);
     }
 
     private void MapUp(object sender, MouseButtonEventArgs e)
@@ -385,14 +435,20 @@ public partial class MainWindow : Window
 
     private void UpdateProbe(Point cursor)
     {
-        var p = viewport.ToMap(cursor);
-        bool visible = MapHost.IsMouseOver && InsideMap(p);
+        var hit = viewport.Pick(cursor);
+        bool visible = MapHost.IsMouseOver && hit.HasValue;
         Probe.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         ClickLegend.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
-        if (!visible) return;
-        int x = (int)p.X, y = (int)p.Y;
-        var kind = search.CollisionMap.GetHighestPriorityCollisionType(x, y, false);
-        PixelLabel.Text = $"X {x,3}  Y {y,3}";
+        if (!visible || hit is not MapPick pick) return;
+        PixelLabel.Text = $"X {pick.X,3}  Y {pick.StartRow,3}";
+        GoalRowLabel.Text = pick.StartRow == pick.GoalRow ? "" : $"Goal {pick.GoalRow}";
+        if (!pick.ValidStart)
+        {
+            CellLabel.Text = "Outside";
+            CellLabel.Foreground = (Brush)FindResource("ErrorColor");
+            return;
+        }
+        var kind = search.CollisionMap.GetHighestPriorityCollisionType(pick.X, pick.StartRow, false);
         CellLabel.Text = kind == CollisionType.None ? "Free" : kind.ToString();
         CellLabel.Foreground = (Brush)FindResource(kind switch
         {

@@ -15,6 +15,7 @@ internal sealed class FrameTrack
     public AlignmentResult? Alignment { get; }
     public (float Min, float Max) RestBand { get; }
     public string Label { get; }
+    public string ReferenceLabel { get; } = "";
     public int Count => inputs.Count;
     public int Frame { get; private set; }
     public Input Keys(int frame) => frame == 0 ? Neutral : inputs[frame - 1];
@@ -42,7 +43,10 @@ internal sealed class FrameTrack
     }
 
     internal FrameTrack(SolutionCandidate route)
-        : this(route.Inputs, route.Points, route.Label) { }
+        : this(route.Inputs, route.Points, route.Label)
+    {
+        ReferenceLabel = $"#{route.Index}  {route.Frames}f" + (route.FrameDelta > 0 ? $" (+{route.FrameDelta}f)" : "");
+    }
 
     internal FrameTrack(AlignmentResult result, int x, AlignmentColumn column, string notation)
         : this(result.Inputs, result.Frames.Select(f => new Point(x, f.Y)).ToArray(), notation)

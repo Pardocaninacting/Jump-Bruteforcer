@@ -16,6 +16,9 @@ public partial class FrameInspector : Window
     private double pending;
     private bool fullMap;
     private FrameTrack track = null!;
+    private RouteComparison? comparison;
+    private (int Frame, FrameFilter Filter)[]? savedViews;
+    private int[] offsets = Array.Empty<int>();
     internal int SelectedTrack => Array.IndexOf(tracks, track);
     private static readonly int[] Rates = { 5, 10, 25, 50 };
     private static readonly Geometry PlayShape = Geometry.Parse("M32,16 L0,32 L0,0 Z");
@@ -37,8 +40,8 @@ public partial class FrameInspector : Window
             if (FrameEditor.IsVisible && !FrameEditor.IsMouseOver) CloseEditor();
         };
         Deactivated += (_, _) => Stop();
-        Closed += (_, _) => Stop();
-        Picker.Visibility = routes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Closed += (_, _) => { Stop(); RestoreViews(); };
+        Compare.Visibility = Picker.Visibility = routes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         Picker.ItemsSource = routes;
         Picker.SelectedIndex = index;
     }
@@ -72,11 +75,100 @@ public partial class FrameInspector : Window
         Plot.SetTrack(track);
         Loupe.SetTrack(track);
         Tape.Track = track;
+        if (savedViews != null) PopulateReferences();
         AdjustLayout();
         Total.Text = "/ " + track.Count.ToString("D3");
         Filter.SelectedIndex = (int)track.Filter;
         Play.IsEnabled = track.Count != 0;
         Refresh();
+    }
+
+    private void ToggleCompare(object sender, RoutedEventArgs e)
+    {
+        Stop();
+        if (savedViews == null)
+        {
+            savedViews = tracks.Select(t => (t.Frame, t.Filter)).ToArray();
+            CompareBar.Visibility = Visibility.Visible;
+            Compare.Content = "End compare";
+            PopulateReferences();
+        }
+        else
+        {
+            RestoreViews();
+            CompareBar.Visibility = Visibility.Collapsed;
+            Compare.Content = "Compare";
+            comparison = null;
+            Filter.SelectedIndex = (int)track.Filter;
+            UpdateComparison();
+        }
+    }
+
+    private void RestoreViews()
+    {
+        if (savedViews == null) return;
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            tracks[i].Seek(savedViews[i].Frame);
+            tracks[i].SetFilter(savedViews[i].Filter);
+        }
+        savedViews = null;
+    }
+
+    private void PopulateReferences()
+    {
+        var previous = ReferencePicker.SelectedItem as FrameTrack;
+        var available = tracks.Where(t => t != track).ToArray();
+        ReferencePicker.SelectionChanged -= ReferenceChanged;
+        ReferencePicker.ItemsSource = available;
+        ReferencePicker.SelectedItem = previous != null && previous != track ? previous : available[0];
+        ReferencePicker.SelectionChanged += ReferenceChanged;
+        SetOffsets();
+    }
+
+    private void ReferenceChanged(object sender, SelectionChangedEventArgs e) => SetOffsets();
+
+    private void SetOffsets()
+    {
+        if (ReferencePicker.SelectedItem is not FrameTrack reference) return;
+        Stop();
+        int selected = SyncPicker.SelectedIndex;
+        offsets = RouteComparison.Offsets(track, reference);
+        SyncPicker.SelectionChanged -= SyncChanged;
+        SyncPicker.ItemsSource = Enumerable.Range(0, offsets.Length)
+            .Select(i => i == 0 ? "Same frame" : $"Jump {i}").ToArray();
+        SyncPicker.SelectedIndex = selected > 0 && selected < offsets.Length ? selected : 0;
+        SyncPicker.SelectionChanged += SyncChanged;
+        UpdateComparison();
+    }
+
+    private void SyncChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SyncPicker.SelectedIndex >= 0) UpdateComparison();
+    }
+
+    private void UpdateComparison()
+    {
+        Stop();
+        if (savedViews != null && ReferencePicker.SelectedItem is FrameTrack reference)
+        {
+            comparison = new RouteComparison(track, reference, offsets[SyncPicker.SelectedIndex]);
+            KeyDiff.IsEnabled = comparison.FirstInput.HasValue;
+            PointDiff.IsEnabled = comparison.FirstPosition.HasValue;
+            KeyDiff.Content = comparison.FirstInput is int k ? $"Keys F{k:D3}" : "Keys —";
+            PointDiff.Content = comparison.FirstPosition is int p ? $"XY F{p:D3}" : "XY —";
+        }
+        Plot.SetTrack(track, comparison);
+        Loupe.SetTrack(track, comparison);
+        Tape.Comparison = comparison;
+        AdjustLayout();
+        Refresh();
+    }
+
+    private void Difference_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender == KeyDiff ? comparison?.FirstInput : comparison?.FirstPosition) is int frame)
+            Seek(frame);
     }
 
     private void FilterChanged(object sender, SelectionChangedEventArgs e)
@@ -90,6 +182,17 @@ public partial class FrameInspector : Window
     private void Refresh()
     {
         int f = track.Frame;
+        if (comparison != null)
+        {
+            if (comparison.ReferenceFrame(f) is int other)
+            {
+                var reference = comparison.Reference;
+                var pos = reference.Points[other];
+                string symbols = string.Concat(reference.Lanes.Where(l => (reference.Keys(other) & l) != 0).Select(FrameTape.Symbol));
+                ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  Y {pos.Y}   {(symbols.Length == 0 ? "—" : symbols)}";
+            }
+            else ReferenceInfo.Text = f + comparison.Offset < 0 ? "Before reference start" : "Reference ended";
+        }
         var keys = track.Keys(f);
         var point = track.Points[f];
         var previous = track.Points[Math.Max(0, f - 1)];
@@ -138,10 +241,10 @@ public partial class FrameInspector : Window
     private void AdjustLayout()
     {
         if (track == null) return;
-        bool compact = Layout.ActualHeight < 670;
+        bool compact = Layout.ActualHeight < (comparison == null ? 670 : 720);
         ReadoutRow.Height = new GridLength(compact ? 58 : 76);
         KeysRow.Height = new GridLength(compact ? 42 : 48);
-        Tape.Height = 26 + (compact ? 18 : 23) * (track.Lanes.Length + 1);
+        Tape.Height = 26 + (compact ? 18 : 23) * (Tape.Lanes.Length + 1);
     }
 
     private void UpdateDisplay()
@@ -264,7 +367,8 @@ public partial class FrameInspector : Window
             e.Handled = true;
             return;
         }
-        if (Filter.IsDropDownOpen || Speed.IsDropDownOpen || Picker.IsDropDownOpen) return;
+        if (Filter.IsDropDownOpen || Speed.IsDropDownOpen || Picker.IsDropDownOpen ||
+            ReferencePicker.IsDropDownOpen || SyncPicker.IsDropDownOpen) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.G && !HelpOverlay.IsVisible)
         {
             BeginGoTo(sender, e);

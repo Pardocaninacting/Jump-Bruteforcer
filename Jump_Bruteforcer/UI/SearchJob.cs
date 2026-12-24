@@ -6,7 +6,7 @@ namespace Jump_Bruteforcer.UI;
 /// </summary>
 internal static class SearchJob
 {
-    public static Task<Search> RunAsync(Search source)
+    public static Task<Search> RunAsync(Search source, SearchMonitor monitor)
     {
         var start = (source.StartX, source.StartY);
         var goal = (source.GoalX, source.GoalY);
@@ -20,6 +20,7 @@ internal static class SearchJob
         {
             var run = new Search(start, goal, map)
             {
+                Monitor = monitor,
                 StartingVSpeed = speed,
                 DisableCactus = noCactus,
                 UseLayeredBfs = optimal,
@@ -28,11 +29,13 @@ internal static class SearchJob
                 NudgePenalty = penalty
             };
             run.RunAStar();
+            monitor.Cancellation.ThrowIfCancellationRequested();
+            run.Monitor = null;
             foreach (var candidate in run.Candidates) candidate.Points.Freeze();
             if (!run.PlayerPath.IsFrozen) run.PlayerPath.Freeze();
             VisualizeSearch.stateMap.Freeze();
             VisualizeSearch.heuristicMap.Freeze();
             return run;
-        });
+        }, monitor.Cancellation);
     }
 }

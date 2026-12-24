@@ -74,6 +74,7 @@ namespace Jump_Bruteforcer
         public uint UpperBound { get; private set; } = uint.MaxValue;
         public bool BeamSucceeded { get; private set; }
         public int VisitedStates => _visited.Count;
+        internal SearchMonitor? Monitor { get; init; }
         /// <summary>Discovered states per pixel, for the heat map.</summary>
         public int[] ClosedStates { get; } = new int[Map.WIDTH * Map.HEIGHT];
         public uint FrameCount { get; private set; }
@@ -221,7 +222,7 @@ namespace Jump_Bruteforcer
         private int RowOf(int bucket) => bucket % QH;
 
         private bool IsGoal(State state) =>
-            (Math.Abs(state.X - _goal.x) <= 1 && state.RoundedY == _goal.y) || _map.onWarp(state.X, state.Y);
+            _map.ReachesGoal(state.X, state.RoundedY, _goal);
 
         // ---------------------------------------------------------------- driver
 
@@ -305,6 +306,7 @@ namespace Jump_Bruteforcer
 
             for (int layer = 0; layer < Map.WIDTH * Map.HEIGHT; layer++)
             {
+                Monitor?.Check(VisitedStates);
                 if (cur.Count == 0) return null;
                 int goalIndex = ExpandLayer(cur, next, layer, prune ? frameBound : uint.MaxValue, beamWidth);
                 LayersExplored = layer + 1;
@@ -338,6 +340,7 @@ namespace Jump_Bruteforcer
 
             for (int t = 0; t < _touchedVKeys.Count; t++)
             {
+                if ((t & 1023) == 0) Monitor?.Check(VisitedStates);
                 int bucket = _touchedVKeys[t];
                 int plane = PlaneOf(bucket), row = RowOf(bucket);
                 // The scatter pass walks the start cursor down to the bucket begin.

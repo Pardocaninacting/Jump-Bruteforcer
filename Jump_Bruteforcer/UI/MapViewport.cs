@@ -3,6 +3,13 @@ using System.Windows.Media;
 
 namespace Jump_Bruteforcer.UI;
 
+internal readonly record struct MapPick(int X, double StartY)
+{
+    public int StartRow => (int)Math.Round(StartY);
+    public int GoalRow => (int)StartY;
+    public bool ValidStart => (uint)StartRow < Map.HEIGHT;
+}
+
 // One transform for the collision bitmap, heat map, path and markers.
 internal sealed class MapViewport
 {
@@ -36,6 +43,13 @@ internal sealed class MapViewport
     public void Pan(Vector offset) => Place(ToMap(Center), Center + offset, Scale);
 
     public Point ToMap(Point screen) => new((screen.X - Transform.OffsetX) / Scale, (screen.Y - Transform.OffsetY) / Scale);
+
+    public MapPick? Pick(Point screen)
+    {
+        Point p = ToMap(screen);
+        return p.X >= 0 && p.X < Map.WIDTH && p.Y >= 0 && p.Y < Map.HEIGHT
+            ? new MapPick((int)p.X, p.Y) : null;
+    }
 
     private void Place(Point focus, Point anchor, double scale)
     {

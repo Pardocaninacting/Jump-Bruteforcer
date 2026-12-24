@@ -5,6 +5,30 @@ namespace TestBrute;
 
 public class TestMapViewport
 {
+    [Theory]
+    [InlineData(381.49, 381, 381)]
+    [InlineData(381.5, 382, 381)]
+    [InlineData(381.75, 382, 381)]
+    [InlineData(382.5, 382, 382)]
+    [InlineData(608.75, 609, 608)]
+    public void ProbeMatchesPhysicsWhileGoalUsesPixel(double y, int start, int goal)
+    {
+        var view = new MapViewport();
+        view.Resize(new Size(841, 649));
+        var pixel = new Point(120.5, y);
+        for (int i = 0; i < 5; i++)
+        {
+            var cursor = view.Transform.Transform(pixel);
+            var pick = view.Pick(cursor)!.Value;
+            Assert.Equal(start, pick.StartRow);
+            Assert.Equal(goal, pick.GoalRow);
+            Assert.Equal(y, pick.StartY, 8);
+            Assert.Equal(start < 609, pick.ValidStart);
+            view.Zoom(cursor, true);
+        }
+        Assert.Null(view.Pick(view.Transform.Transform(new Point(801, 100))));
+    }
+
     [Fact]
     public void ZoomKeepsPixelUnderPointerAndDoesNotDrift()
     {
