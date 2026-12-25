@@ -1,5 +1,6 @@
 ﻿using System.Collections.Immutable;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Jump_Bruteforcer
 {
@@ -167,17 +168,25 @@ namespace Jump_Bruteforcer
             return (CollisionType)UnsetAllBitsExceptMSB((int)GetCollisionTypes(x, y, invertedGrav, appleTick));
         }
 
-        /// <summary>
-        /// returns the set of CollisionTypes at pixel (x, y) in order of descending priority
-        /// </summary>
-        /// <param name="x"></param>
-        /// <param name="y"></param>
-        /// <returns></returns>
-        public CollisionType GetCollisionTypes(int x, double y, bool invertedGrav, byte appleTick = 0)
+        // Ground, platform and vine probes only inspect time-independent bits.
+        // The default view also represents tick zero for existing callers.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public CollisionType GetCollisionTypes(int x, double y, bool invertedGrav) =>
+            ReadCell(collisionCells, x, y, invertedGrav);
+
+        public CollisionType GetCollisionTypes(int x, double y, bool invertedGrav, byte appleTick) =>
+            ReadCell(secondCells != null && AppleClock.IsB(appleTick) ? secondCells : collisionCells, x, y, invertedGrav);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal CollisionType GetCollisionTypes<TTiming>(int x, double y, bool invertedGrav, byte tick)
+            where TTiming : struct, IMapTiming =>
+            TTiming.HasApples ? GetCollisionTypes(x, y, invertedGrav, tick) : GetCollisionTypes(x, y, invertedGrav);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static CollisionType ReadCell(CollisionType[] cells, int x, double y, bool invertedGrav)
         {
             int yRounded = (int)Math.Round(y + (invertedGrav ? 3 : 0));
             if ((uint)x >= Map.WIDTH || (uint)yRounded >= Map.HEIGHT) return CollisionType.None;
-            var cells = secondCells != null && AppleClock.IsB(appleTick) ? secondCells : collisionCells;
             return cells[PixelIndex(x, yRounded)];
         }
 

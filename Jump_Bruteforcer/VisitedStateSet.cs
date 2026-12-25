@@ -59,6 +59,13 @@ namespace Jump_Bruteforcer
                 Count++;
                 return true;
             }
+            return AddSpatial(key);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        internal bool AddSpatial(ulong key)
+        {
+            System.Diagnostics.Debug.Assert(clocks == null);
             if (fineKeys != null)
             {
                 if (!fineKeys.Add(key)) return false;
@@ -74,34 +81,31 @@ namespace Jump_Bruteforcer
                 quantizedVSpeed < MinQuantizedVSpeed || quantizedVSpeed > MaxQuantizedVSpeed ||
                 (uint)flags >= FlagCount)
             {
-                overflow ??= new HashSet<ulong>();
-                if (!overflow.Add(key))
-                {
-                    return false;
-                }
-
-                Count++;
-                return true;
+                return AddOverflow(key);
             }
 
             int planeIndex = flags * VSpeedCount + quantizedVSpeed - MinQuantizedVSpeed;
-            ulong[]? plane = planes[planeIndex];
-            if (plane == null)
-            {
-                plane = new ulong[WordsPerPlane];
-                planes[planeIndex] = plane;
-                AllocatedPlaneCount++;
-            }
+            ulong[] plane = planes[planeIndex] ?? AllocatePlane(planeIndex);
 
             int bitIndex = quantizedY * Map.WIDTH + x;
-            int wordIndex = bitIndex >> 6;
+            ref ulong word = ref plane[bitIndex >> 6];
             ulong mask = 1UL << (bitIndex & 63);
-            if ((plane[wordIndex] & mask) != 0)
-            {
-                return false;
-            }
+            if ((word & mask) != 0) return false;
+            word |= mask;
+            Count++;
+            return true;
+        }
 
-            plane[wordIndex] |= mask;
+        private ulong[] AllocatePlane(int index)
+        {
+            AllocatedPlaneCount++;
+            return planes[index] = new ulong[WordsPerPlane];
+        }
+
+        private bool AddOverflow(ulong key)
+        {
+            overflow ??= new HashSet<ulong>();
+            if (!overflow.Add(key)) return false;
             Count++;
             return true;
         }

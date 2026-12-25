@@ -81,7 +81,11 @@ namespace Jump_Bruteforcer
         public static State? Update(State state, Input input, CollisionMap collisionMap, PhysicsMode physics = PhysicsMode.Double)
         {
             PlayerUpdateContext context = PrepareUpdateContext(state, collisionMap);
-            return Update(state, input, collisionMap, context, physics);
+            State next;
+            bool survived = collisionMap.HasApples
+                ? TryUpdate<AppleMap>(state, input, collisionMap, context, out next, out _, physics)
+                : TryUpdate<StaticMap>(state, input, collisionMap, context, out next, out _, physics);
+            return survived ? next : null;
         }
 
         internal static PlayerUpdateContext PrepareUpdateContext(State state, CollisionMap collisionMap)
@@ -89,16 +93,17 @@ namespace Jump_Bruteforcer
             bool globalGravInverted = (state.Flags & Bools.InvertedGravity) == Bools.InvertedGravity;
             bool kidUpsidedown = (state.Flags & Bools.ParentInvertedGravity) == Bools.ParentInvertedGravity;
             int onPlatformOffset = kidUpsidedown ? -4 : 4;
-            double checkOffset = globalGravInverted ? -1 : 1;
-            int vineOffset = globalGravInverted ? -1 : 1;
+            double checkY = state.Y + (globalGravInverted ? -1 : 1);
 
-            VineDistances vines = collisionMap.GetVineDistances(state.X, state.Y);
-            bool onPlatformCollision = (collisionMap.GetCollisionTypes(
+            VineDistances vines = collisionMap.HasVines ? collisionMap.GetVineDistances(state.X, state.Y) : default;
+            // This probe can only preserve an existing OnPlatform flag.
+            bool onPlatformCollision = (state.Flags & Bools.OnPlatform) != 0 && (collisionMap.GetCollisionTypes(
                 state.X, state.Y + onPlatformOffset, kidUpsidedown) & CollisionType.Platform) != CollisionType.None;
-            CollisionType jumpCollision = collisionMap.GetCollisionTypes(
-                state.X, state.Y + checkOffset, kidUpsidedown);
-            bool vineSpaceFree = (collisionMap.GetCollisionTypes(
-                state.X, state.Y + vineOffset, globalGravInverted) & CollisionType.Solid) == CollisionType.None;
+            CollisionType jumpCollision = collisionMap.GetCollisionTypes(state.X, checkY, kidUpsidedown);
+            // These probes only differ on a gravity transition.
+            CollisionType vineCollision = globalGravInverted == kidUpsidedown ? jumpCollision
+                : collisionMap.GetCollisionTypes(state.X, checkY, globalGravInverted);
+            bool vineSpaceFree = (vineCollision & CollisionType.Solid) == CollisionType.None;
 
             return new PlayerUpdateContext(vines, onPlatformCollision, jumpCollision, vineSpaceFree);
         }
@@ -122,16 +127,13 @@ namespace Jump_Bruteforcer
                 (context.JumpCollision & AnyJumpCollisions) != CollisionType.None;
         }
 
-        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context, PhysicsMode physics) =>
-            Update(state, input, collisionMap, context, out _, physics);
-
         /// <summary>
-        /// Same as the four argument overload, but also reports whether the collision resolution
-        /// ran this frame. Sharing work between the horizontal variants of one frame is only valid
-        /// when it did not, because the resolution rewrites Y, VSpeed and the flags.
+        /// Reports whether collision resolution ran this frame. Sharing work between
+        /// horizontal variants is only valid when the resolution did not run.
         /// </summary>
-        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context,
-            out bool collided, PhysicsMode physics, Action? onAppleBlock = null)
+        internal static bool TryUpdate<TTiming>(in State state, Input input, CollisionMap collisionMap, in PlayerUpdateContext context,
+            out State next, out bool collided, PhysicsMode physics, Action? onAppleBlock = null)
+            where TTiming : struct, IMapTiming
         {
             collided = false;
             (int x, double y, double vSpeed, double hSpeed, Bools flags) = (state.X, state.Y, state.VSpeed, 0, state.Flags);
@@ -215,10 +217,11 @@ namespace Jump_Bruteforcer
             //  d-trick: pressing A or D while the kid stands on a block or platform shifts the
             //  horizontal speed by one pixel for this frame. oPlatform and the slide blocks
             //  inherit from oBlock in the engine, so Platform counts as ground here.
-            if (AllowNudge)
+            if (AllowNudge && (input & (Input.NudgeLeft | Input.NudgeRight)) != 0)
             {
                 int nudgeOffset = globalGravInverted ? -1 : 1;
-                CollisionType groundCollision = collisionMap.GetCollisionTypes(x, y + nudgeOffset, kidUpsidedown);
+                CollisionType groundCollision = usePreparedContext ? context.JumpCollision
+                    : collisionMap.GetCollisionTypes(x, y + nudgeOffset, kidUpsidedown);
                 if ((groundCollision & (CollisionType.Solid | CollisionType.Platform)) != CollisionType.None)
                 {
                     if ((input & Input.NudgeLeft) == Input.NudgeLeft) hSpeed -= 1;
@@ -292,7 +295,7 @@ namespace Jump_Bruteforcer
             x += (int)hSpeed;
             y = physics.Store(y + vSpeed);
             //collision event
-            var collisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown, state.AppleTick);
+            var collisionTypes = collisionMap.GetCollisionTypes<TTiming>(x, y, kidUpsidedown, state.AppleTick);
             collided = collisionTypes != CollisionType.None;
             (var currentX, var currentY) = (x,  y);
             int minInstanceNum = 0;
@@ -344,13 +347,14 @@ namespace Jump_Bruteforcer
                         break;
 
                     case CollisionType.Killer:
-                        if (onAppleBlock != null)
+                        if (TTiming.HasApples && onAppleBlock != null)
                         {
                             byte other = AppleClock.IsB(state.AppleTick) ? (byte)0 : (byte)AppleClock.Hold;
                             if ((collisionMap.GetCollisionTypes(x, y, kidUpsidedown, other) & CollisionType.Killer) == 0)
                                 onAppleBlock();
                         }
-                        return null;
+                        next = default;
+                        return false;
                     case CollisionType.Platform:
                         
                         Object? platform = collisionMap.GetCollidingPlatform(x, y, minInstanceNum);
@@ -403,7 +407,7 @@ namespace Jump_Bruteforcer
                 if ((x,y) != (currentX, currentY))
                 {
                     //update the collision types we'll check for on this frame
-                    CollisionType nextCollisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown, state.AppleTick);
+                    CollisionType nextCollisionTypes = collisionMap.GetCollisionTypes<TTiming>(x, y, kidUpsidedown, state.AppleTick);
                     currentCollision = (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)nextCollisionTypes % (int)currentCollision);
                     if (currentCollision == CollisionType.None)
                         break;
@@ -416,8 +420,9 @@ namespace Jump_Bruteforcer
                 
             }
 
-            return new State { X = x, Y = y, VSpeed = vSpeed, Flags = flags,
-                AppleTick = collisionMap.HasApples ? AppleClock.Next(state.AppleTick) : (byte)0 };
+            next = new State { X = x, Y = y, VSpeed = vSpeed, Flags = flags,
+                AppleTick = TTiming.HasApples ? AppleClock.Next(state.AppleTick) : (byte)0 };
+            return true;
         }
     }
 }

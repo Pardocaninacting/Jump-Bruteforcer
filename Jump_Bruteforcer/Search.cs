@@ -18,7 +18,6 @@ namespace Jump_Bruteforcer
     {
         private const int XMask = 0x3ff;
         private const int FlagsShift = 10;
-        private const int TickShift = FlagsShift + 8;
 
         private readonly double y;
         private readonly double vSpeed;
@@ -30,7 +29,7 @@ namespace Jump_Bruteforcer
             Debug.Assert((uint)state.X <= XMask);
             y = state.Y;
             vSpeed = state.VSpeed;
-            packedXAndFlags = state.X | ((int)(byte)state.Flags << FlagsShift) | (state.AppleTick << TickShift);
+            packedXAndFlags = state.X | (state.PackedFlags << FlagsShift);
             this.nodeIndex = nodeIndex;
         }
 
@@ -39,7 +38,7 @@ namespace Jump_Bruteforcer
         public int RoundedY => (int)Math.Round(y);
         public Bools Flags => (Bools)(byte)(packedXAndFlags >> FlagsShift);
         public int NodeIndex => nodeIndex;
-        public State State => new() { X = X, Y = y, VSpeed = vSpeed, Flags = Flags, AppleTick = (byte)(packedXAndFlags >> TickShift) };
+        public State State => new() { X = X, Y = y, VSpeed = vSpeed, PackedFlags = (ushort)(packedXAndFlags >> FlagsShift) };
 
         public bool IsGoal((int x, int y) goal) => Math.Abs(X - goal.x) <= 1 & RoundedY == goal.y;
 
@@ -995,23 +994,26 @@ namespace Jump_Bruteforcer
         private SearchResult RunNodeSearch(bool draw = true, bool fine = false, int limit = int.MaxValue,
             int previous = 0, LaunchPlan? launch = null)
         {
+            if (!CollisionMap.HasApples)
+                return RunPass<StaticMap>(draw, fine, limit, previous, launch, false);
+
             // First try one arrival per spatial key. Physics always uses the actual
             // counter. If this loses a necessary wait, reopen all 30 arrival times.
             // When no transition was blocked exclusively by one sprite there
             // is no edge that waiting for another sprite could have opened.
             bool blocked = false;
-            Action? observe = CollisionMap.HasApples && InitialTick < AppleClock.Period ? () => blocked = true : null;
-            var first = RunPass(draw, fine, limit, previous, launch, false, observe);
+            Action? observe = InitialTick < AppleClock.Period ? () => blocked = true : null;
+            var first = RunPass<AppleMap>(draw, fine, limit, previous, launch, false, observe);
             if (first.Success || !blocked || first.Visited >= limit) return first;
             var elapsed = SearchElapsed;
-            var timed = RunPass(draw, fine, limit - first.Visited, previous + first.Visited, launch, true);
+            var timed = RunPass<AppleMap>(draw, fine, limit - first.Visited, previous + first.Visited, launch, true);
             SearchElapsed += elapsed;
             NodesVisited = (first.Visited + timed.Visited).ToString();
             return new SearchResult(Strat, timed.Macro, timed.Success, first.Visited + timed.Visited);
         }
 
-        private SearchResult RunPass(bool draw, bool fine, int limit, int previous, LaunchPlan? launch, bool timed,
-            Action? onAppleBlock = null)
+        private SearchResult RunPass<TTiming>(bool draw, bool fine, int limit, int previous, LaunchPlan? launch, bool timed,
+            Action? onAppleBlock = null) where TTiming : struct, IMapTiming
         {
             var startTime = Stopwatch.GetTimestamp();
             SearchElapsed = TimeSpan.Zero;
@@ -1119,17 +1121,16 @@ namespace Jump_Bruteforcer
                         rootVisited = true;
                     }
 
-                    int currentPixelIndex = PixelIndex(v.X, v.RoundedY);
                     uint currentPathCost = vCost;
-                    int neighborCount = PlayerNode.GetNeighborCandidates(vState, CollisionMap, neighborCandidates,
+                    int childDepth = depths == null ? 0 : depths[v.NodeIndex] + 1;
+                    int neighborCount = PlayerNode.GetNeighborCandidates<TTiming>(vState, CollisionMap, neighborCandidates,
                         disableCactus, ignoreFacing, Physics, fine, onAppleBlock);
                     for (int i = 0; i < neighborCount; i++)
                     {
-                        NeighborCandidate candidate = neighborCandidates[i];
+                        ref readonly NeighborCandidate candidate = ref neighborCandidates[i];
                         // Collecting alternatives: this frame may not use a forbidden feature, so the
                         // solution has to time it differently. Checked before the state is claimed.
-                        int childDepth = depths == null ? 0 : depths[v.NodeIndex] + 1;
-                        if (IsExcluded(childDepth, candidate.Input))
+                        if (depths != null && IsExcluded(childDepth, candidate.Input))
                         {
                             continue;
                         }
@@ -1137,7 +1138,9 @@ namespace Jump_Bruteforcer
                         // A state is marked discovered when it is first enqueued.
                         // Consequently the old openSet.Contains/UpdatePriority
                         // branch could never be reached for an equal state.
-                        if (!visitedStateKeys.Add(candidate.Key, candidate.State.AppleTick))
+                        bool added = TTiming.HasApples ? visitedStateKeys.Add(candidate.Key, candidate.State.AppleTick)
+                            : visitedStateKeys.AddSpatial(candidate.Key);
+                        if (!added)
                         {
                             continue;
                         }

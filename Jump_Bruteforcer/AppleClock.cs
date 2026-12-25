@@ -3,6 +3,23 @@ using System.Windows.Media.Imaging;
 
 namespace Jump_Bruteforcer;
 
+// Select once per search pass. Value-type specializations let the JIT fold
+// the clock checks out of the same physics code on maps without apples.
+internal interface IMapTiming
+{
+    static abstract bool HasApples { get; }
+}
+
+internal readonly struct StaticMap : IMapTiming
+{
+    public static bool HasApples => false;
+}
+
+internal readonly struct AppleMap : IMapTiming
+{
+    public static bool HasApples => true;
+}
+
 /// <summary>All apples use the room counter before the next player step.</summary>
 internal static class AppleClock
 {

@@ -320,7 +320,10 @@ namespace Jump_Bruteforcer
                     cur.AppleTick = AppleClock.At(_appleStart, layer);
                     next.AppleTick = AppleClock.Next(cur.AppleTick);
                 }
-                int goalIndex = ExpandLayer(cur, next, layer, prune ? frameBound : uint.MaxValue, beamWidth);
+                uint limit = prune ? frameBound : uint.MaxValue;
+                int goalIndex = _map.HasApples
+                    ? ExpandLayer<AppleMap>(cur, next, layer, limit, beamWidth)
+                    : ExpandLayer<StaticMap>(cur, next, layer, limit, beamWidth);
                 LayersExplored = layer + 1;
                 if (goalIndex >= 0) return Reconstruct(goalIndex);
                 (cur, next) = (next, cur);
@@ -346,7 +349,8 @@ namespace Jump_Bruteforcer
 
         // ---------------------------------------------------------------- expansion
 
-        private int ExpandLayer(Frontier cur, Frontier next, int layer, uint frameBound, int beamWidth)
+        private int ExpandLayer<TTiming>(Frontier cur, Frontier next, int layer, uint frameBound, int beamWidth)
+            where TTiming : struct, IMapTiming
         {
             BuildOrder(cur);
 
@@ -371,7 +375,7 @@ namespace Jump_Bruteforcer
                     int emitted = 0;
                     // A missing input group at one X might survive at another X
                     // on the current sprite. Simulate those members individually.
-                    if (!_map.HasApples && ContextClean(representative) && GroupFits(cur, representative))
+                    if (!TTiming.HasApples && ContextClean(representative) && GroupFits(representative))
                     {
                         emitted = EmitGrouped(cur, next, layer, frameBound, next);
                         if (emitted > 0)
@@ -383,7 +387,7 @@ namespace Jump_Bruteforcer
                     {
                         foreach (int member in _groupMembers)
                         {
-                            EmitDirect(cur, next, layer, frameBound, member);
+                            EmitDirect<TTiming>(cur, next, layer, frameBound, member);
                             cur.Processed[member] = true;
                         }
                     }
@@ -417,10 +421,10 @@ namespace Jump_Bruteforcer
         /// group shares the exact vertical state and a clean context, its results apply to every
         /// member after shifting x.
         /// </summary>
-        private bool GroupFits(Frontier cur, State representative)
+        private bool GroupFits(State representative)
         {
             Array.Clear(_groupMask, 0, MaxGroups);
-            int n = PlayerNode.GetNeighborCandidates(representative, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
+            int n = PlayerNode.GetNeighborCandidates<StaticMap>(representative, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
             SimulatedUpdates += n;
             for (int i = 0; i < n; i++)
             {
@@ -508,10 +512,11 @@ namespace Jump_Bruteforcer
             return emitted;
         }
         /// <summary>Fully simulates one state, exactly like the node based search does.</summary>
-        private void EmitDirect(Frontier cur, Frontier next, int layer, uint frameBound, int index)
+        private void EmitDirect<TTiming>(Frontier cur, Frontier next, int layer, uint frameBound, int index)
+            where TTiming : struct, IMapTiming
         {
             State state = cur.StateAt(index);
-            int n = PlayerNode.GetNeighborCandidates(state, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
+            int n = PlayerNode.GetNeighborCandidates<TTiming>(state, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
             SimulatedUpdates += n;
             for (int i = 0; i < n; i++)
             {
