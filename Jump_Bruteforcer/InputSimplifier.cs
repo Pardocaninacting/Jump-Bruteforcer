@@ -48,7 +48,8 @@ internal static class InputSimplifier
     }
 
     internal static List<Input> Simplify(List<Input> inputs, State root, CollisionMap map,
-        (int x, int y) goal, PhysicsMode physics, int prefix, CancellationToken cancellation)
+        (int x, int y) goal, PhysicsMode physics, int prefix, CancellationToken cancellation,
+        IReadOnlySet<(int Depth, Input Mask)>? exclusions = null)
     {
         if (prefix >= inputs.Count) return inputs;
         var result = new List<Input>(inputs);
@@ -58,6 +59,7 @@ internal static class InputSimplifier
         var winners = new Dictionary<(int X, bool Facing, Input Direction), int>();
         State reference = root;
         bool timed = map.HasApples && root.AppleTick < AppleClock.Period;
+        bool hasWarp = map.goalPixels.Count != 0;
         // The alignment hand-off is part of the result shown in the UI.
         for (int i = 0; i < prefix; i++)
         {
@@ -77,6 +79,7 @@ internal static class InputSimplifier
                 bool both = timed && SurvivesOtherPhase(reference, inputs[i], map, physics);
                 if (Player.Update(reference, inputs[i], map, physics) is not State target) return inputs;
                 reference = target;
+                bool warpFinish = i == inputs.Count - 1 && hasWarp && map.onWarp(target.X, target.Y);
                 next.Clear();
                 winners.Clear();
                 foreach (var parent in current)
@@ -92,9 +95,17 @@ internal static class InputSimplifier
                         if (state.Y != target.Y || state.VSpeed != target.VSpeed ||
                             ((state.Flags ^ target.Flags) & ~Bools.FacingRight) != 0) continue;
                         if (both && !SurvivesOtherPhase(parent.State, input, map, physics)) continue;
-                        if (i + 1 == end && (end == inputs.Count
-                            ? !map.ReachesGoal(state.X, state.RoundedY, goal)
-                            : state.X != target.X || (map.HasVines && state.Flags != target.Flags))) continue;
+                        if (warpFinish)
+                        {
+                            if (!map.SameWarp(target, state)) continue;
+                        }
+                        else
+                        {
+                            if (hasWarp && map.onWarp(state.X, state.Y)) continue;
+                            if (i + 1 == end && (end == inputs.Count
+                                ? !map.ReachesGoal(state.X, state.RoundedY, goal)
+                                : state.X != target.X || (map.HasVines && state.Flags != target.Flags))) continue;
+                        }
 
                         var key = (state.X, map.HasVines && (state.Flags & Bools.FacingRight) != 0, direction);
                         var score = parent.Score.Append(parent.Input, input, i == 0);
@@ -124,18 +135,20 @@ internal static class InputSimplifier
             }
         }
 
-        SimplifyVertical(result, root, map, physics, prefix, timed, cancellation);
+        SimplifyVertical(result, root, map, physics, prefix, timed, cancellation, exclusions);
         return Measure(result).CompareTo(Measure(inputs)) < 0 ? result : inputs;
     }
 
     private static void SimplifyVertical(List<Input> inputs, State root, CollisionMap map,
-        PhysicsMode physics, int prefix, bool timed, CancellationToken cancellation)
+        PhysicsMode physics, int prefix, bool timed, CancellationToken cancellation,
+        IReadOnlySet<(int Depth, Input Mask)>? exclusions)
     {
         const Input vertical = Input.Jump | Input.Release;
         var path = new State[inputs.Count + 1];
         path[0] = root;
         for (int i = 0; i < inputs.Count; i++)
             path[i + 1] = Player.Update(path[i], inputs[i], map, physics)!.Value;
+        bool warpFinish = map.onWarp(path[^1].X, path[^1].Y);
         for (int i = prefix; i < inputs.Count; i++)
         {
             if ((inputs[i] & vertical) == 0) continue;
@@ -143,10 +156,33 @@ internal static class InputSimplifier
             // A superfluous hop on the destination platform can come with
             // several releases. Drop the whole tail together, never leaving
             // an orphan release or trading a standing finish for a fly-by.
-            if (inputs.Count - i <= Window && Replay(i, tail: true) == inputs.Count)
+            if (inputs.Count - i <= Window)
             {
-                for (int j = i; j < inputs.Count; j++) inputs[j] &= ~vertical;
-                return;
+                if (Replay(i, tail: true) == inputs.Count)
+                {
+                    ClearTail(i);
+                    return;
+                }
+                // Delay a final jump into the warp. Pick the middle of the
+                // widest valid interval, keeping alternative-route exclusions.
+                if (warpFinish && inputs.Count - i <= 32 && (inputs[i] & Input.Jump) != 0)
+                {
+                    int best = -1, width = 0, run = 0;
+                    for (int press = i; press < inputs.Count; press++)
+                    {
+                        bool allowed = exclusions?.Contains((press + 1, Input.Jump)) != true;
+                        run = allowed && Replay(i, tail: true, press) == inputs.Count ? run + 1 : 0;
+                        if (run <= width) continue;
+                        width = run;
+                        best = press - run / 2;
+                    }
+                    if (best >= 0)
+                    {
+                        ClearTail(i);
+                        inputs[best] |= Input.Jump;
+                        return;
+                    }
+                }
             }
             if ((inputs[i] & Input.Release) == 0) continue;
             int rejoined = Replay(i, tail: false);
@@ -156,13 +192,20 @@ internal static class InputSimplifier
             i = rejoined - 1;
         }
 
-        int Replay(int from, bool tail)
+        void ClearTail(int from)
+        {
+            for (int j = from; j < inputs.Count; j++) inputs[j] &= ~vertical;
+        }
+
+        int Replay(int from, bool tail, int press = -1)
         {
             State state = path[from];
             for (int j = from; j < Math.Min(inputs.Count, from + Window); j++)
             {
                 Input input = tail ? inputs[j] & ~vertical : j == from ? inputs[j] & ~Input.Release : inputs[j];
+                if (j == press) input |= Input.Jump;
                 if (Player.Update(state, input, map, physics) is not State step || !Player.IsAlive(step)) return -1;
+                if (map.onWarp(step.X, step.Y) && (j != inputs.Count - 1 || !warpFinish)) return -1;
                 if (timed && !SurvivesOtherPhase(state, input, map, physics) &&
                     SurvivesOtherPhase(path[j], inputs[j], map, physics)) return -1;
                 state = step;
@@ -170,6 +213,7 @@ internal static class InputSimplifier
             }
             if (!tail) return -1;
             State end = path[^1];
+            if (warpFinish) return map.SameWarp(end, state) ? inputs.Count : -1;
             if (state == end) return inputs.Count;
             bool landed = end.VSpeed != 0 && state.VSpeed == 0 && state.X == end.X &&
                 state.RoundedY == end.RoundedY && (state.Flags & Bools.CanDJump) != 0 &&

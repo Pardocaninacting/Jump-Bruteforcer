@@ -58,8 +58,10 @@ namespace Jump_Bruteforcer
             Bmp = GenerateCollisionImage(false);
             if (objects.Any(o => o.ObjectType == ObjectType.Apple))
                 AppleFrameB = GenerateCollisionImage(true);
-            (var cmap, var vineDistance) = GenerateCollisionMap();
-            CollisionMap = new(cmap, platforms, vineDistance, AppleFrameB == null ? null : AppleCells());
+            var warpOwners = new Dictionary<(int, int), Object?>();
+            (var cmap, var vineDistance) = GenerateCollisionMap(warpOwners);
+            CollisionMap = new(cmap, platforms, vineDistance, AppleFrameB == null ? null : AppleCells())
+                { WarpOwners = warpOwners };
         }
 
         private byte[] AppleCells()
@@ -106,7 +108,7 @@ namespace Jump_Bruteforcer
             return drawingImage;
         }
 
-        private (CollisionType[,], VineDistance[,,]) GenerateCollisionMap()
+        private (CollisionType[,], VineDistance[,,]) GenerateCollisionMap(Dictionary<(int, int), Object?> warpOwners)
         {
 
             var query = (from o in Objects
@@ -132,6 +134,12 @@ namespace Jump_Bruteforcer
             foreach (var pixel in query)
             {
                 collision[pixel.Key.x, pixel.Key.y] = (from o in pixel select o.o.CollisionType).Aggregate((a, b) => a | b);
+                if ((collision[pixel.Key.x, pixel.Key.y] & CollisionType.Warp) != 0)
+                {
+                    foreach (var hit in pixel)
+                        if (hit.o.ObjectType == ObjectType.Warp && !warpOwners.TryAdd(pixel.Key, hit.o))
+                            warpOwners[pixel.Key] = null; // Overlapping entrances are ambiguous.
+                }
             }
 
             //vine distance matrix

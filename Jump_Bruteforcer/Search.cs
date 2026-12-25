@@ -590,7 +590,7 @@ namespace Jump_Bruteforcer
                     {
                         sweepBound = (uint)(path.Count + MaxVariantFrames);
                     }
-                    var refined = SimplifyInputs(path);
+                    var refined = SimplifyInputs(path, excluded: collector.Exclusions);
                     string sweepFingerprint = Fingerprint(refined);
                     if (seen.Add(sweepFingerprint))
                     {
@@ -758,19 +758,21 @@ namespace Jump_Bruteforcer
             Monitor?.Cancellation.ThrowIfCancellationRequested();
             State current = Root().State;
             if (appleStart.HasValue) current = current with { AppleTick = appleStart.Value };
-            foreach (Input input in inputs)
+            for (int frame = 0; frame < inputs.Count; frame++)
             {
-                if (Player.Update(current, input, CollisionMap, Physics) is not State next || !Player.IsAlive(next)) return false;
+                if (Player.Update(current, inputs[frame], CollisionMap, Physics) is not State next || !Player.IsAlive(next)) return false;
+                if (frame + 1 < inputs.Count && CollisionMap.onWarp(next.X, next.Y)) return false;
                 current = next;
             }
             return CollisionMap.ReachesGoal(current.X, current.RoundedY, goal);
         }
 
-        private List<Input> SimplifyInputs(List<Input> inputs, int prefix = 0)
+        private List<Input> SimplifyInputs(List<Input> inputs, int prefix = 0,
+            IReadOnlySet<(int Depth, Input Mask)>? excluded = null)
         {
             if (!PreferConcise) return inputs;
             var simplified = InputSimplifier.Simplify(inputs, Root().State, CollisionMap, goal, Physics,
-                prefix, Monitor?.Cancellation ?? default);
+                prefix, Monitor?.Cancellation ?? default, excluded ?? exclusions);
             return simplified != inputs && ReachesGoal(simplified) ? simplified : inputs;
         }
 

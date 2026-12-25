@@ -36,6 +36,18 @@ namespace Jump_Bruteforcer
         public bool HasApples => secondCells != null;
         private readonly VineDistance[] vineDistanceCells;
         public readonly HashSet<(int x, int y)> goalPixels;
+        internal IReadOnlyDictionary<(int, int), Object?>? WarpOwners { get; init; }
+
+        // Never swap exits while simplifying. Without unambiguous object
+        // identity (including hand-built collision maps), keep the exact pixel.
+        internal bool SameWarp(State original, State candidate)
+        {
+            var a = (original.X, original.RoundedY);
+            var b = (candidate.X, candidate.RoundedY);
+            if (a == b) return onWarp(a.X, a.RoundedY);
+            return WarpOwners != null && WarpOwners.TryGetValue(a, out var owner) && owner != null &&
+                WarpOwners.TryGetValue(b, out var other) && ReferenceEquals(owner, other);
+        }
 
         public CollisionMap(CollisionType[,]? Collision, List<Object>? Platforms, VineDistance[,,] vineDistances)
             : this(Collision, Platforms, vineDistances, null) { }

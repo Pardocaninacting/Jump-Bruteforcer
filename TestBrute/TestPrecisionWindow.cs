@@ -118,7 +118,40 @@ public class TestPrecisionWindow
         await VerifyAppleTiming(window);
         await VerifySimpleRoute(window);
         await VerifySmallViewport(window);
+        await VerifyBatchExport(window);
     });
+
+    private static async Task VerifyBatchExport(MainWindow window)
+    {
+        string root = Directory.CreateTempSubdirectory("jb-rooms-").FullName;
+        try
+        {
+            string Room(string project, int warpX)
+            {
+                string folder = Directory.CreateDirectory(Path.Combine(root, project, "Room01")).FullName;
+                var lines = new List<string>
+                {
+                    "objPlayerStart,96,384,0,0,1,1,0,0,0", $"objWarp,{warpX},384,0,0,1,1,0,0,0"
+                };
+                for (int x = 96; x < 224; x += 32) lines.Add($"objBlock,{x},416,0,0,1,1,0,0,0");
+                File.WriteAllLines(Path.Combine(folder, "instances.txt"), lines);
+                return folder;
+            }
+            var rooms = new[] { Room("A", 144), Room("B", 176) };
+            string output = Path.Combine(root, "results");
+            await (Task)Call(window, "SolveRoomsAsync", rooms, output)!;
+            string batch = Assert.Single(Directory.GetDirectories(output));
+            Assert.Contains(batch, window.Status.Text);
+            Assert.Equal(4, Directory.GetFiles(batch).Length);
+            foreach (var (stem, frames) in new[] { ("Room01", 10), ("Room01 (2)", 20) })
+            {
+                Assert.Equal(frames, File.ReadAllText(Path.Combine(batch, stem + ".txt")).Count(c => c == '>'));
+                using var png = File.OpenRead(Path.Combine(batch, stem + ".png"));
+                Assert.Single(new PngBitmapDecoder(png, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 
     private static async Task VerifySimpleRoute(MainWindow window)
     {
@@ -212,7 +245,9 @@ public class TestPrecisionWindow
             model.StartY = 343.489990234375;
             Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
             model = (Search)window.DataContext;
-            Assert.Equal(47, Assert.Single(model.Candidates).Frames);
+            var exact = Assert.Single(model.Candidates);
+            Assert.Equal(47, exact.Frames);
+            Assert.True(exact.Effort.Actions <= 7);
             Assert.False(model.Retried);
             model.StartY = 343;
             window.LaunchAssist.IsChecked = true;
@@ -231,6 +266,7 @@ public class TestPrecisionWindow
                 model = (Search)window.DataContext;
                 Assert.Equal(frames, Assert.Single(model.Candidates).Frames);
                 Assert.Equal(343.489990234375, model.LaunchY);
+                if (y == 343.4) Assert.True(model.Candidates[0].Effort.Actions <= 11);
             }
         }
         window.FloatPhysics.IsChecked = false;

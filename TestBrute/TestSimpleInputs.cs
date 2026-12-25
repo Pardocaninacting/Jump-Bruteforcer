@@ -40,6 +40,59 @@ public class TestSimpleInputs
     }
 
     [Fact]
+    public void WarpTailNeedsOnlyOnePressAndEntersOnTheSameFrame()
+    {
+        var map = new Map(new()
+        {
+            new(512, 352, ObjectType.Block), new(544, 352, ObjectType.Block), new(544, 320, ObjectType.Warp)
+        }).CollisionMap;
+        const Input tap = Input.Jump | Input.Release;
+        var original = new[] { Input.Neutral, Input.Neutral, Input.Neutral, tap, Input.Neutral, tap,
+            Input.Release, Input.Release }.Select(k => k | Input.Right).ToList();
+        var root = new PlayerNode(518, 343.25, 0, physics: PhysicsMode.Float32).State;
+        var simple = InputSimplifier.Simplify(original, root, map, (560, 336), PhysicsMode.Float32, 0, default);
+        Assert.Equal(8, simple.Count);
+        Assert.Equal(2, InputSimplifier.Measure(simple).Actions);
+        Assert.Equal(Input.Right | Input.Jump, simple[6]);
+        var alternative = InputSimplifier.Simplify(original, root, map, (560, 336), PhysicsMode.Float32, 0,
+            default, new HashSet<(int, Input)> { (7, Input.Jump) });
+        Assert.Equal(Input.Right, alternative[6]);
+        Assert.Equal(2, InputSimplifier.Measure(alternative).Actions);
+        Replay(alternative);
+        var before = Replay(original);
+        var after = Replay(simple);
+        Assert.NotEqual(before.Y, after.Y);
+        Assert.True(map.SameWarp(before, after));
+
+        State Replay(List<Input> path)
+        {
+            State current = root;
+            for (int i = 0; i < path.Count; i++)
+            {
+                current = Player.Update(current, path[i], map, PhysicsMode.Float32)!.Value;
+                Assert.Equal(i == path.Count - 1, map.onWarp(current.X, current.Y));
+            }
+            return current;
+        }
+    }
+
+    [Fact]
+    public void DifferentOrOverlappingWarpEntrancesAreNotInterchangeable()
+    {
+        var map = new Map(new()
+        {
+            new(100, 100, ObjectType.Warp), new(120, 100, ObjectType.Warp), new(200, 100, ObjectType.Warp)
+        }).CollisionMap;
+        var left = new State { X = 100, Y = 115 };
+        var overlap = left with { X = 125 };
+        Assert.True(map.SameWarp(left, left with { Y = 120 }));
+        Assert.False(map.SameWarp(left, left with { X = 200 }));
+        Assert.True(map.SameWarp(overlap, overlap));
+        Assert.False(map.SameWarp(overlap, left));
+        Assert.False(map.SameWarp(overlap, overlap with { X = 126 }));
+    }
+
+    [Fact]
     public void SimplificationPreservesEveryValidAppleStart()
     {
         var map = new Map(new()
