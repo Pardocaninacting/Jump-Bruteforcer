@@ -112,26 +112,61 @@ public class TestPrecisionWindow
         Assert.Equal(macro, search.Macro);
         Assert.True(window.InspectButton.IsEnabled);
 
+        VerifyOptionDependencies(window);
+        VerifyNudgeCost(window);
         await VerifyPrecisionOptions(window);
+        await VerifyAppleTiming(window);
         await VerifySmallViewport(window);
     });
+
+    private static async Task VerifyAppleTiming(MainWindow window)
+    {
+        Assert.Equal(Visibility.Collapsed, window.AppleRow.Visibility);
+        Call(window, "ShowMap", TestAppleClock.Tunnel(), "apple.jmap");
+        Assert.Equal(Visibility.Visible, window.AppleRow.Visibility);
+        var model = (Search)window.DataContext;
+        (model.StartX, model.StartY, model.GoalX, model.GoalY) = (150, 407.4, 153, 407);
+        window.ApplePicker.SelectedIndex = 15;
+        var b = window.ImageJMap.Source;
+        window.ApplePicker.SelectedIndex = 14;
+        Assert.Equal(14, model.AppleStart);
+        var a = window.ImageJMap.Source;
+        Assert.NotSame(a, b);
+        Assert.Equal("Free in B", Call(window, "GoalDescription", 153, 407));
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        var route = Assert.Single(((Search)window.DataContext).Candidates);
+        Assert.Equal(2, route.Frames);
+        Assert.Equal((byte)14, route.AppleStart);
+        Assert.Contains("14–28", route.Strat);
+        window.MapView.IsChecked = true;
+        Capture(window, "apple-wpf-main");
+        var inspector = new FrameInspector(new[] { new FrameTrack(route) }, 0, "apple.jmap", a, b);
+        inspector.Show();
+        inspector.Seek(1);
+        Assert.Same(a, inspector.Plot.MapImage);
+        Assert.Equal("Apple 14 · A", inspector.AppleReadout.Text);
+        inspector.Seek(2);
+        Assert.Same(b, inspector.Plot.MapImage);
+        Assert.Same(b, inspector.Loupe.MapImage);
+        Assert.Equal("Apple 15 · B", inspector.AppleReadout.Text);
+        Capture(inspector, "apple-wpf-frames");
+        inspector.Seek(0);
+        Assert.Same(a, inspector.Loupe.MapImage);
+        inspector.Close();
+        window.ApplePicker.SelectedIndex = AppleClock.FixedA;
+        Assert.Equal("Killer", Call(window, "GoalDescription", 153, 407));
+        Assert.False(window.InspectButton.IsEnabled);
+        Assert.Empty(((Search)window.DataContext).Macro);
+        window.ApplePicker.SelectedIndex = 0;
+    }
 
     private static async Task VerifyPrecisionOptions(MainWindow window)
     {
         Assert.Equal("Float32 (Y, VY)", window.FloatPhysics.Content);
         window.FloatPhysics.IsChecked = true;
-        window.PrecisionRetry.IsChecked = true;
         window.UpdateLayout();
-        Assert.Empty(((Search)window.DataContext).Macro);
         Assert.True(window.LaunchAssist.IsVisible);
-        window.Optimal.IsChecked = true;
-        Assert.False(window.PrecisionRetry.IsEnabled);
-        Assert.False(window.LaunchAssist.IsEnabled);
-        window.Optimal.IsChecked = false;
-        window.Alternatives.IsChecked = true;
-        Assert.False(window.LaunchAssist.IsEnabled);
-        window.Alternatives.IsChecked = false;
-        Assert.True(window.LaunchAssist.IsEnabled);
+        window.PrecisionRetry.IsChecked = true;
         string maps = Path.GetDirectoryName(MapPath)!;
         Call(window, "ShowMap", Parser.Parse(File.ReadAllText(Path.Combine(maps, "needle_extremity_2_6.jmap"))), "n6.jmap");
         var model = (Search)window.DataContext;
@@ -139,6 +174,7 @@ public class TestPrecisionWindow
         Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
         model = (Search)window.DataContext;
         Assert.True(model.Retried);
+        Assert.True(window.PrecisionRetry.IsChecked);
         Assert.Contains("0.02", window.Status.Text);
         Capture(window, "precision-retry");
         var track = new FrameTrack(Assert.Single(model.Candidates));
@@ -177,14 +213,112 @@ public class TestPrecisionWindow
                 Assert.Equal(343.489990234375, model.LaunchY);
             }
         }
-        window.LaunchAssist.IsChecked = false;
         window.FloatPhysics.IsChecked = false;
+        Assert.False(window.LaunchAssist.IsChecked);
+        Assert.False(window.LaunchAssist.IsEnabled);
+        Assert.True(window.PrecisionRetry.IsChecked);
         window.PrecisionRetry.IsChecked = false;
+    }
+
+    private static void VerifyOptionDependencies(MainWindow window)
+    {
+        var search = (Search)window.DataContext;
+        var launch = window.LaunchAssist;
+        var retry = window.PrecisionRetry;
+        Assert.True(ToolTipService.GetShowOnDisabled(launch));
+        Assert.True(ToolTipService.GetShowOnDisabled(retry));
+        Assert.True(ToolTipService.GetShowOnDisabled(window.NudgeCost));
+
+        void CheckLaunch(bool enabled, string? reason = null)
+        {
+            Assert.Equal(enabled, launch.IsEnabled);
+            Assert.False(launch.IsChecked);
+            Assert.False(search.AlignLaunch);
+            if (reason != null) Assert.Contains(reason, Assert.IsType<string>(launch.ToolTip));
+        }
+
+        CheckLaunch(false, "Float32");
+        window.FloatPhysics.IsChecked = true;
+        Assert.Empty(search.Macro);
+        CheckLaunch(true);
+        launch.IsChecked = retry.IsChecked = true;
+        Assert.True(search.AlignLaunch && search.RetryPrecision);
+        Call(window, "SetBusy", true);
+        Call(window, "SetBusy", false);
+        Assert.True(launch.IsChecked);
+        Assert.True(retry.IsChecked);
+
+        window.FloatPhysics.IsChecked = false;
+        CheckLaunch(false, "Float32");
+        Assert.True(retry.IsChecked);
+        window.FloatPhysics.IsChecked = true;
+        CheckLaunch(true);
+        launch.IsChecked = true;
+        window.Alternatives.IsChecked = true;
+        CheckLaunch(false, "Collect alternative routes");
+        Assert.True(retry.IsChecked);
+        window.Alternatives.IsChecked = false;
+        CheckLaunch(true);
+        launch.IsChecked = true;
+        window.SpeedField.Text = "-1.5";
+        CheckLaunch(false, "Initial vertical speed");
+        window.SpeedField.Text = "0";
+        CheckLaunch(true);
+
+        launch.IsChecked = true;
+        window.Optimal.IsChecked = true;
+        CheckLaunch(false, "Optimal mode");
+        Assert.False(retry.IsEnabled);
+        Assert.False(retry.IsChecked);
+        Assert.False(search.RetryPrecision);
+        Assert.Contains("Optimal mode", Assert.IsType<string>(retry.ToolTip));
+        window.UpdateLayout();
+        Capture(window, "precision-options-optimal");
+        window.FloatPhysics.IsChecked = false;
+        CheckLaunch(false, "Float32");
+        CheckLaunch(false, "Optimal mode");
+        window.Optimal.IsChecked = false;
+        Assert.True(retry.IsEnabled);
+        Assert.False(retry.IsChecked);
+        window.FloatPhysics.IsChecked = true;
+        CheckLaunch(true);
+        window.FloatPhysics.IsChecked = false;
+    }
+
+    private static void VerifyNudgeCost(MainWindow window)
+    {
+        bool original = Player.AllowNudge;
+        var cost = window.NudgeCost;
+        int originalCost = cost.SelectedIndex;
+        try
+        {
+            window.Nudge.IsChecked = true;
+            cost.SelectedIndex = 2;
+            window.Nudge.IsChecked = false;
+            Assert.False(cost.IsEnabled);
+            Assert.Contains("Allow A/D", Assert.IsType<string>(cost.ToolTip));
+            window.Optimal.IsChecked = true;
+            Assert.Contains("Allow A/D", Assert.IsType<string>(cost.ToolTip));
+            Assert.Contains("Optimal mode", Assert.IsType<string>(cost.ToolTip));
+            window.Nudge.IsChecked = true;
+            Assert.False(cost.IsEnabled);
+            Assert.DoesNotContain("Allow A/D", Assert.IsType<string>(cost.ToolTip));
+            window.Optimal.IsChecked = false;
+            Assert.True(cost.IsEnabled);
+            Assert.Equal(2, cost.SelectedIndex);
+            Assert.Equal(2, ((Search)window.DataContext).NudgePenalty);
+        }
+        finally
+        {
+            cost.SelectedIndex = originalCost;
+            window.Nudge.IsChecked = original;
+        }
     }
 
     private static async Task VerifySmallViewport(MainWindow window)
     {
         Call(window, "ShowMap", Parser.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(MapPath)!, "ex_hades.jmap"))), "ex_hades.jmap");
+        Assert.Equal(Visibility.Collapsed, window.AppleRow.Visibility);
         var search = (Search)window.DataContext;
         window.Width = window.MinWidth;
         window.Height = window.MinHeight;

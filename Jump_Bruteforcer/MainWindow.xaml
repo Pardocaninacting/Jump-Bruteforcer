@@ -147,7 +147,7 @@
 
             <Border Grid.Column="1" BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0">
                 <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="688">
+                    <Grid x:Name="OptionsPanel" Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="688">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                         <Border Style="{StaticResource Section}">
                             <StackPanel>
@@ -167,7 +167,13 @@
                                 </Grid>
                                 <DockPanel Margin="0,4,0,0">
                                     <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Width="134"/>
-                                    <TextBox x:Name="SpeedField" Text="{Binding StartingVSpeed}" AutomationProperties.Name="Initial vertical speed"/>
+                                    <TextBox x:Name="SpeedField" Text="{Binding StartingVSpeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Initial vertical speed"/>
+                                </DockPanel>
+                                <DockPanel x:Name="AppleRow" Margin="0,6,0,0" Visibility="Collapsed"
+                                           ToolTip="Apple clock on the first input. A lasts from tick 0 to 14, B from 15 to 29.&#10;Use Fixed A or Fixed B for stationary sprites. Macros cannot set the room clock.">
+                                    <TextBlock Style="{StaticResource Caption}" Text="Apple start tick" Width="134"/>
+                                    <ComboBox x:Name="ApplePicker" AutomationProperties.Name="Apple start tick" MaxDropDownHeight="245"
+                                              SelectedIndex="{Binding AppleStart, Mode=TwoWay}"/>
                                 </DockPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                     <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Width="68" Text="Snap"/>
@@ -185,22 +191,10 @@
                                     <CheckBox x:Name="FloatPhysics" Content="Float32 (Y, VY)" Width="170" IsChecked="{Binding UseFloat32}"
                                               ToolTip="Round Y and vertical speed to single precision at start and during movement. Engine rules stay unchanged. Leave off for double precision."/>
                                     <CheckBox x:Name="LaunchAssist" Content="Align launch Y · β" IsChecked="{Binding AlignLaunch}"
-                                              IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"
-                                              ToolTip="Experimental. Requires float32 A*, one route and zero initial speed. Scan straight jumps from this column, align to a unique height and replay from the original start."/>
+                                              IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"/>
                                 </DockPanel>
                                 <CheckBox x:Name="PrecisionRetry" Content="Retry at 0.02 · 1M states" IsChecked="{Binding RetryPrecision}"
-                                          ToolTipService.ShowOnDisabled="True"
-                                          ToolTip="A* only. On exhaustion, retry with finer Y and speed keys. All primary A* passes share one million states, including a launch attempt.">
-                                    <CheckBox.Style>
-                                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsChecked, ElementName=Optimal}" Value="True">
-                                                    <Setter Property="IsEnabled" Value="False"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </CheckBox.Style>
-                                </CheckBox>
+                                          IsEnabled="{Binding CanRetryPrecision}" ToolTipService.ShowOnDisabled="True"/>
                                 <DockPanel>
                                     <CheckBox x:Name="Optimal" Content="Optimal mode" IsChecked="{Binding UseLayeredBfs}" Width="170"
                                               ToolTip="Check for a shortest route with a layered search after A*."/>
@@ -212,16 +206,8 @@
                                 <DockPanel>
                                     <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" Width="170"
                                               ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>
-                                    <ComboBox SelectedIndex="{Binding NudgePenalty, Mode=TwoWay}" AutomationProperties.Name="A/D cost"
-                                              ToolTip="Optimal mode always minimizes frames and ignores this setting.">
-                                        <ComboBox.Style>
-                                            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsChecked, ElementName=Nudge}" Value="False"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsChecked, ElementName=Optimal}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ComboBox.Style>
+                                    <ComboBox x:Name="NudgeCost" SelectedIndex="{Binding NudgePenalty, Mode=TwoWay}" AutomationProperties.Name="A/D cost"
+                                              IsEnabled="{Binding CanSetNudgePenalty}" ToolTipService.ShowOnDisabled="True">
                                         <ComboBoxItem Content="Fastest"/><ComboBoxItem Content="Balanced"/><ComboBoxItem Content="Needed only"/>
                                     </ComboBox>
                                 </DockPanel>

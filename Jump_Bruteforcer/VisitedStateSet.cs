@@ -18,10 +18,14 @@ namespace Jump_Bruteforcer
         private readonly ulong[]?[] planes = new ulong[FlagCount * VSpeedCount][];
         private HashSet<ulong>? overflow;
         private readonly HashSet<ulong>? fineKeys;
+        // One bit per counter value, including arrivals on the same sprite
+        // with different times remaining until the next change.
+        private readonly Dictionary<ulong, uint>? clocks;
 
-        public VisitedStateSet(bool fine = false)
+        public VisitedStateSet(bool fine = false, bool timed = false)
         {
-            if (fine) fineKeys = new();
+            if (timed) clocks = new();
+            else if (fine) fineKeys = new();
         }
 
         public int Count { get; private set; }
@@ -40,11 +44,21 @@ namespace Jump_Bruteforcer
             }
             overflow?.Clear();
             fineKeys?.Clear();
+            clocks?.Clear();
             Count = 0;
         }
 
-        public bool Add(ulong key)
+        public bool Add(ulong key, byte tick = 0)
         {
+            if (clocks != null)
+            {
+                ref uint seen = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(clocks, key, out _);
+                uint bit = 1u << tick;
+                if ((seen & bit) != 0) return false;
+                seen |= bit;
+                Count++;
+                return true;
+            }
             if (fineKeys != null)
             {
                 if (!fineKeys.Add(key)) return false;

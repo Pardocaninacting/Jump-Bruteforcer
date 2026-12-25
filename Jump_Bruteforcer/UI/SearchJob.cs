@@ -17,6 +17,7 @@ internal static class SearchJob
         int penalty = source.NudgePenalty;
         bool single = source.UseFloat32, retry = source.RetryPrecision, align = source.AlignLaunch;
         int budget = source.PrecisionBudget;
+        int appleStart = source.AppleStart;
 
         return Task.Run(() =>
         {
@@ -24,14 +25,15 @@ internal static class SearchJob
             {
                 Monitor = monitor,
                 StartingVSpeed = speed,
+                AppleStart = appleStart,
                 UseFloat32 = single,
+                UseLayeredBfs = optimal,
+                CollectEqualSolutions = collect,
                 RetryPrecision = retry,
                 AlignLaunch = align,
                 PrecisionBudget = budget,
                 DisableCactus = noCactus,
-                UseLayeredBfs = optimal,
                 PreferConcise = concise,
-                CollectEqualSolutions = collect,
                 NudgePenalty = penalty
             };
             run.RunAStar();

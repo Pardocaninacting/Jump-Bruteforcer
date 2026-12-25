@@ -130,7 +130,8 @@ namespace Jump_Bruteforcer
         /// ran this frame. Sharing work between the horizontal variants of one frame is only valid
         /// when it did not, because the resolution rewrites Y, VSpeed and the flags.
         /// </summary>
-        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context, out bool collided, PhysicsMode physics)
+        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context,
+            out bool collided, PhysicsMode physics, Action? onAppleBlock = null)
         {
             collided = false;
             (int x, double y, double vSpeed, double hSpeed, Bools flags) = (state.X, state.Y, state.VSpeed, 0, state.Flags);
@@ -291,7 +292,7 @@ namespace Jump_Bruteforcer
             x += (int)hSpeed;
             y = physics.Store(y + vSpeed);
             //collision event
-            var collisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown);
+            var collisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown, state.AppleTick);
             collided = collisionTypes != CollisionType.None;
             (var currentX, var currentY) = (x,  y);
             int minInstanceNum = 0;
@@ -343,6 +344,12 @@ namespace Jump_Bruteforcer
                         break;
 
                     case CollisionType.Killer:
+                        if (onAppleBlock != null)
+                        {
+                            byte other = AppleClock.IsB(state.AppleTick) ? (byte)0 : (byte)AppleClock.Hold;
+                            if ((collisionMap.GetCollisionTypes(x, y, kidUpsidedown, other) & CollisionType.Killer) == 0)
+                                onAppleBlock();
+                        }
                         return null;
                     case CollisionType.Platform:
                         
@@ -396,7 +403,7 @@ namespace Jump_Bruteforcer
                 if ((x,y) != (currentX, currentY))
                 {
                     //update the collision types we'll check for on this frame
-                    CollisionType nextCollisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown);
+                    CollisionType nextCollisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown, state.AppleTick);
                     currentCollision = (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)nextCollisionTypes % (int)currentCollision);
                     if (currentCollision == CollisionType.None)
                         break;
@@ -409,7 +416,8 @@ namespace Jump_Bruteforcer
                 
             }
 
-            return new State() { X = x, Y = y, VSpeed = vSpeed, Flags = flags};
+            return new State { X = x, Y = y, VSpeed = vSpeed, Flags = flags,
+                AppleTick = collisionMap.HasApples ? AppleClock.Next(state.AppleTick) : (byte)0 };
         }
     }
 }

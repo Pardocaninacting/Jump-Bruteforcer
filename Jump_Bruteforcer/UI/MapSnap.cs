@@ -6,13 +6,13 @@ internal static class MapSnap
 {
     internal const int Radius = 32;
 
-    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled, PhysicsMode physics = PhysicsMode.Double) =>
-        Resolve(map, new MapPick(source.X, physics.Store(source.StartY)), enabled, goal: false, physics);
+    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled, PhysicsMode physics = PhysicsMode.Double, byte appleTick = 0) =>
+        Resolve(map, new MapPick(source.X, physics.Store(source.StartY)), enabled, false, physics, appleTick);
 
-    internal static MapSnapResult Goal(CollisionMap map, MapPick source, bool enabled) =>
-        Resolve(map, new MapPick(source.X, source.GoalRow), enabled, goal: true);
+    internal static MapSnapResult Goal(CollisionMap map, MapPick source, bool enabled, byte appleTick = 0) =>
+        Resolve(map, new MapPick(source.X, source.GoalRow), enabled, true, PhysicsMode.Double, appleTick);
 
-    private static MapSnapResult Resolve(CollisionMap map, MapPick source, bool enabled, bool goal, PhysicsMode physics = PhysicsMode.Double)
+    private static MapSnapResult Resolve(CollisionMap map, MapPick source, bool enabled, bool goal, PhysicsMode physics, byte appleTick)
     {
         if (!enabled || (source.ValidStart && Available(source.X, source.StartRow)))
             return new(source, false, false);
@@ -35,7 +35,7 @@ internal static class MapSnap
 
         bool Available(int x, int row)
         {
-            var types = map.GetCollisionTypes(x, row, false);
+            var types = goal ? map.GoalCollisions(x, row, appleTick) : map.GetCollisionTypes(x, row, false, appleTick);
             return types == CollisionType.None ||
                 (goal && (types & (CollisionType.Warp | CollisionType.Solid | CollisionType.Killer)) == CollisionType.Warp);
         }
@@ -49,7 +49,8 @@ internal static class MapSnap
             if (best != null && key.CompareTo(bestKey) >= 0) return;
             if (floor)
             {
-                var next = new PlayerNode(x, y, 0, physics: physics).NewState(Input.Neutral, map)?.State;
+                var start = new PlayerNode(x, y, 0, physics: physics).State with { AppleTick = appleTick };
+                var next = Player.Update(start, Input.Neutral, map, physics);
                 if (next is not State state || state.X != x || state.Y != y || state.VSpeed != 0) return;
             }
             best = new(x, y);

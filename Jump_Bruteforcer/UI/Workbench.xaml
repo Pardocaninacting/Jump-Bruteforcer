@@ -130,6 +130,9 @@
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="Padding" Value="5,0,0,0"/>
         <Setter Property="FontSize" Value="13"/>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.60"/></Trigger>
+        </Style.Triggers>
     </Style>
     <Style TargetType="ComboBoxItem">
         <Setter Property="Padding" Value="9,5"/>

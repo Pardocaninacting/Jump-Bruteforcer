@@ -16,6 +16,7 @@ namespace Jump_Bruteforcer;
 public partial class MainWindow : Window
 {
     private Search search;
+    private ImageSource? mapA, mapB;
     private bool busy, hasResults;
     private FrameTrack[]? tracks;
     private readonly MapViewport viewport = new();
@@ -32,11 +33,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplePicker.ItemsSource = Enumerable.Range(0, AppleClock.Period + 2).Select(AppleClock.Label).ToArray();
         Closed += (_, _) => running?.Cancel();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         search = new Search((200, 200), (300, 300), new CollisionMap(new Dictionary<(int, int), CollisionType>(), null));
         search.PropertyChanged += SearchChanged;
+        DataContextChanged += (_, _) => UpdateOptionHints();
         DataContext = search;
         foreach (var field in new[] { StartXField, StartYField, GoalXField, GoalYField, SpeedField })
             field.TextChanged += RouteEdited;
@@ -56,6 +59,9 @@ public partial class MainWindow : Window
 
     private void SearchChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Search.AppleStart)) UpdateMapImage();
+        if (e.PropertyName is nameof(Search.CanAlignLaunch) or nameof(Search.AllowNudge))
+            UpdateOptionHints();
         if (e.PropertyName == nameof(Search.PlayerPath)) UpdateFrameDots();
         if (busy || !hasResults) return;
         if (e.PropertyName is nameof(Search.SelectedCandidateIndex))
@@ -67,8 +73,33 @@ public partial class MainWindow : Window
             or nameof(Search.GoalY) or nameof(Search.StartingVSpeed) or nameof(Search.DisableCactus)
             or nameof(Search.AllowNudge) or nameof(Search.NudgePenalty) or nameof(Search.PreferConcise)
             or nameof(Search.CandidateCount) or nameof(Search.UseLayeredBfs)
-            or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision))
+            or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision)
+            or nameof(Search.AppleStart))
             ClearResult();
+    }
+
+    private void UpdateOptionHints()
+    {
+        static string Hint(string description, params string?[] steps)
+        {
+            string missing = string.Join(Environment.NewLine, steps.Where(step => step != null));
+            return missing.Length == 0 ? description : missing;
+        }
+
+        string? exitOptimalMode = search.UseLayeredBfs ? "Turn off Optimal mode." : null;
+        LaunchAssist.ToolTip = Hint(
+            "Scan straight jumps from this column for a unique launch height.\nInclude the alignment in the route from your original start.",
+            search.UseFloat32 ? null : "Turn on Float32 (Y, VY).",
+            exitOptimalMode,
+            search.CollectEqualSolutions ? "Turn off Collect alternative routes." : null,
+            search.StartingVSpeed == 0 ? null : "Set Initial vertical speed to 0.");
+        PrecisionRetry.ToolTip = Hint(
+            "Retry an exhausted A* search with finer Y and speed keys.\nAll primary passes share one million states, including any launch attempt.",
+            exitOptimalMode);
+        NudgeCost.ToolTip = Hint(
+            "Choose how much extra cost A* assigns to each A/D nudge.",
+            search.AllowNudge ? null : "Turn on Allow A/D (d-trick).",
+            exitOptimalMode);
     }
 
     private void ClearResult()
@@ -88,13 +119,20 @@ public partial class MainWindow : Window
         SetStatus("Ready to search", "GoalColor");
     }
 
+    private void UpdateMapImage() =>
+        ImageJMap.Source = mapB != null && AppleClock.IsB(search.InitialTick) ? mapB : mapA;
+
     private void ShowMap(Map map, string name)
     {
         ClearResult();
         Inspector.ScrollToTop();
         FileName.Text = name;
-        ImageJMap.Source = CollisionImage.ForDisplay(map.Bmp);
+        mapA = CollisionImage.ForDisplay(map.Bmp);
+        mapB = map.AppleFrameB == null ? null : CollisionImage.ForDisplay(map.AppleFrameB);
         search.CollisionMap = map.CollisionMap;
+        AppleRow.Visibility = mapB == null ? Visibility.Collapsed : Visibility.Visible;
+        OptionsPanel.MinHeight = mapB == null ? 688 : 724;
+        UpdateMapImage();
         if (map.hasPlayerStart) (search.StartX, search.StartY) = map.PlayerStart;
         if (map.hasWarp) (search.GoalX, search.GoalY) = map.Warp;
         Welcome.Visibility = Visibility.Collapsed;
@@ -296,7 +334,7 @@ public partial class MainWindow : Window
             var track = tracks[search.SelectedCandidateIndex];
             track.Seek(track.NearestFrame(track.Points, location));
         }
-        var inspector = new FrameInspector(tracks, search.SelectedCandidateIndex, FileName.Text, ImageJMap.Source)
+        var inspector = new FrameInspector(tracks, search.SelectedCandidateIndex, FileName.Text, mapA, mapB)
         {
             Owner = this
         };
@@ -404,8 +442,8 @@ public partial class MainWindow : Window
     private MapSelection CreateSelection(MouseButton button, MapPick raw)
     {
         var snap = button == MouseButton.Right
-            ? MapSnap.Goal(search.CollisionMap, raw, SnapGoal.IsChecked == true)
-            : MapSnap.Start(search.CollisionMap, raw, SnapToFree.IsChecked == true, search.Physics);
+            ? MapSnap.Goal(search.CollisionMap, raw, SnapGoal.IsChecked == true, search.InitialTick)
+            : MapSnap.Start(search.CollisionMap, raw, SnapToFree.IsChecked == true, search.Physics, search.InitialTick);
         return new(button, raw, snap);
     }
 
@@ -589,10 +627,11 @@ public partial class MainWindow : Window
         var pick = selection?.Pick ?? new MapPick(raw.X, search.Physics.Store(raw.StartY));
         bool goal = selection?.Button == MouseButton.Right;
         bool invalid = selection?.Invalid ?? !pick.ValidStart;
-        var kind = CollisionAt(pick.X, goal ? pick.GoalRow : pick.StartRow);
+        var kind = goal ? GoalKind(pick.X, pick.GoalRow) : CollisionAt(pick.X, pick.StartRow);
+        string kindLabel = goal ? GoalDescription(pick.X, pick.GoalRow) : KindName(kind);
         PixelLabel.Text = $"X {pick.X}  Y {CoordinateText.Exact(pick.StartY)}";
         CellLabel.Text = invalid ? (pick.ValidStart ? "No match" : "Outside")
-            : selection?.Result.Snapped == true ? "Snapped" : KindName(kind);
+            : selection?.Result.Snapped == true ? "Snapped" : kindLabel;
         CellLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : kind switch
         {
             CollisionType.Killer => "ErrorColor", CollisionType.None => goal ? "GoalColor" : "StartColor",
@@ -606,20 +645,35 @@ public partial class MainWindow : Window
             StartRowLabel.Text = $"Cursor {raw.X},{row} · {sourceKind}";
             string label = goal ? "Goal" : "Start";
             GoalRowLabel.Text = invalid ? $"{label} unchanged" :
-                $"{label} {(goal ? pick.GoalRow : pick.StartRow)} · {KindName(kind)}";
+                $"{label} {(goal ? pick.GoalRow : pick.StartRow)} · {kindLabel}";
             GoalRowLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : goal ? "GoalColor" : "StartColor");
         }
         else
         {
             StartRowLabel.Text = $"Start {pick.StartRow} · {(pick.ValidStart ? KindName(kind) : "Outside")}";
-            GoalRowLabel.Text = $"Goal {raw.GoalRow} · {KindName(CollisionAt(raw.X, raw.GoalRow))}";
+            GoalRowLabel.Text = $"Goal {raw.GoalRow} · {GoalDescription(raw.X, raw.GoalRow)}";
             GoalRowLabel.Foreground = (Brush)FindResource("GoalColor");
         }
         Probe.ToolTip = $"Cursor  X {raw.X}  Y {CoordinateText.Exact(raw.StartY)}\n{StartRowLabel.Text}    {GoalRowLabel.Text}";
     }
 
     private CollisionType CollisionAt(int x, int row) =>
-        search.CollisionMap.GetHighestPriorityCollisionType(x, row, false);
+        search.CollisionMap.GetHighestPriorityCollisionType(x, row, false, search.InitialTick);
+
+    private CollisionType GoalKind(int x, int row) =>
+        (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)search.CollisionMap.GoalCollisions(x, row, search.InitialTick));
+
+    private string GoalDescription(int x, int row)
+    {
+        var kind = GoalKind(x, row);
+        var map = search.CollisionMap;
+        if (kind == CollisionType.None && map.HasApples && search.InitialTick < AppleClock.Period)
+        {
+            if (map.GetCollisionTypes(x, row, false, 0) != CollisionType.None) return "Free in B";
+            if (map.GetCollisionTypes(x, row, false, AppleClock.Hold) != CollisionType.None) return "Free in A";
+        }
+        return KindName(kind);
+    }
 
     private static string KindName(CollisionType kind) => kind == CollisionType.None ? "Free" : kind.ToString();
 

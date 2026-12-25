@@ -18,6 +18,8 @@ namespace Jump_Bruteforcer
         private const int VineVariantCount = 4;
         private const int PixelCount = Map.WIDTH * Map.HEIGHT;
 
+        // Time-independent obstacles for the distance tables. A pixel that
+        // opens during either half-cycle must remain reachable in the bound.
         public CollisionType[,] Collision { get; init; }
         public List<Object> Platforms { get; init; }
 
@@ -29,14 +31,20 @@ namespace Jump_Bruteforcer
         public bool HasVines { get; private init; }
 
         private readonly CollisionType[] collisionCells;
+        private readonly CollisionType[]? secondCells;
+        public bool HasApples => secondCells != null;
         private readonly VineDistance[] vineDistanceCells;
         public readonly HashSet<(int x, int y)> goalPixels;
 
         public CollisionMap(CollisionType[,]? Collision, List<Object>? Platforms, VineDistance[,,] vineDistances)
+            : this(Collision, Platforms, vineDistances, null) { }
+
+        internal CollisionMap(CollisionType[,]? Collision, List<Object>? Platforms, VineDistance[,,] vineDistances, byte[]? apples)
         {
             this.Collision = Collision ?? new CollisionType[Map.WIDTH, Map.HEIGHT];
             this.Platforms = Platforms ?? new List<Object>();
             collisionCells = new CollisionType[PixelCount];
+            if (apples != null) secondCells = new CollisionType[PixelCount];
             vineDistanceCells = new VineDistance[PixelCount * VineVariantCount];
             this.goalPixels = new();
             for (int y = 0; y < Map.HEIGHT; y++)
@@ -46,6 +54,14 @@ namespace Jump_Bruteforcer
                     int pixelIndex = PixelIndex(x, y);
                     CollisionType collision = this.Collision[x, y];
                     collisionCells[pixelIndex] = collision;
+                    if (apples != null)
+                    {
+                        byte mask = apples[pixelIndex];
+                        secondCells![pixelIndex] = collision;
+                        if ((mask & 1) != 0) collisionCells[pixelIndex] |= CollisionType.Killer;
+                        if ((mask & 2) != 0) secondCells[pixelIndex] |= CollisionType.Killer;
+                        if (mask == 3) this.Collision[x, y] |= CollisionType.Killer;
+                    }
                     if ((collision & CollisionType.Warp) != CollisionType.None)
                     {
                         goalPixels.Add((x, y));
@@ -146,9 +162,9 @@ namespace Jump_Bruteforcer
             return x;
         }
 
-        public CollisionType GetHighestPriorityCollisionType(int x, double y, bool invertedGrav)
+        public CollisionType GetHighestPriorityCollisionType(int x, double y, bool invertedGrav, byte appleTick = 0)
         {
-            return (CollisionType)UnsetAllBitsExceptMSB((int)GetCollisionTypes(x, y, invertedGrav));
+            return (CollisionType)UnsetAllBitsExceptMSB((int)GetCollisionTypes(x, y, invertedGrav, appleTick));
         }
 
         /// <summary>
@@ -157,12 +173,26 @@ namespace Jump_Bruteforcer
         /// <param name="x"></param>
         /// <param name="y"></param>
         /// <returns></returns>
-        public CollisionType GetCollisionTypes(int x, double y, bool invertedGrav)
+        public CollisionType GetCollisionTypes(int x, double y, bool invertedGrav, byte appleTick = 0)
         {
             int yRounded = (int)Math.Round(y + (invertedGrav ? 3 : 0));
-            return (uint)x < Map.WIDTH && (uint)yRounded < Map.HEIGHT
-                ? collisionCells[PixelIndex(x, yRounded)]
-                : CollisionType.None;
+            if ((uint)x >= Map.WIDTH || (uint)yRounded >= Map.HEIGHT) return CollisionType.None;
+            var cells = secondCells != null && AppleClock.IsB(appleTick) ? secondCells : collisionCells;
+            return cells[PixelIndex(x, yRounded)];
+        }
+
+        // A goal can be reached later, when a moving apple has changed sprites.
+        internal CollisionType GoalCollisions(int x, int row, byte tick)
+        {
+            if ((uint)x >= Map.WIDTH || (uint)row >= Map.HEIGHT) return CollisionType.None;
+            return HasApples && tick < AppleClock.Period ? Collision[x, row] : GetCollisionTypes(x, row, false, tick);
+        }
+
+        // For skipping collision checks only when a pixel is always empty.
+        internal CollisionType PossibleCollisions(int x, int row)
+        {
+            int i = PixelIndex(x, row);
+            return collisionCells[i] | (secondCells?[i] ?? CollisionType.None);
         }
 
         private static int PixelIndex(int x, int y) => y * Map.WIDTH + x;

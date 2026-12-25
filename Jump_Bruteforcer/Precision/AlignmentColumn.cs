@@ -20,7 +20,9 @@ internal sealed class AlignmentColumn
             throw new ArgumentException("Start and target must be on the same floor.");
 
         for (int i = 0; i < rows.Length; i++)
-            rows[i] = map.GetCollisionTypes(x, i, false);
+            // This standalone column solver has no start clock. Only certify
+            // paths that are safe regardless of when the player begins.
+            rows[i] = map.PossibleCollisions(x, i);
 
         int floor = (int)MathF.Round(start);
         if (floor + 1 >= rows.Length || !Solid(floor + 1) || Solid(floor))

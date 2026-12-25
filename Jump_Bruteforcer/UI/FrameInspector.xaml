@@ -45,6 +45,9 @@
                             <RadioButton x:Name="Visits" Style="{StaticResource Segment}" Content="Visits" Click="DisplayChanged"/>
                             <RadioButton x:Name="Heuristic" Style="{StaticResource Segment}" Content="Heuristic" Click="DisplayChanged"/>
                         </StackPanel>
+                        <TextBlock x:Name="AppleReadout" Visibility="Collapsed" Margin="10,0,0,0" Foreground="{StaticResource Accent}"
+                                   FontFamily="{StaticResource Numeric}" VerticalAlignment="Center"
+                                   ToolTip="Counter used for this collision. Frame zero previews the first input."/>
                         <TextBlock x:Name="Notation" Visibility="Collapsed" FontFamily="{StaticResource Numeric}" FontSize="16"
                                    Foreground="{StaticResource StartColor}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>

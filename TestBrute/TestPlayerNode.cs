@@ -269,7 +269,8 @@ namespace TestBrute
             string Text = File.ReadAllText(path);
             Map Map = Parser.Parse(Text);
             var n1 = new PlayerNode(342, 376.845, 0);
-            n1.NewState(Input.Left | Input.Jump, Map.CollisionMap).State.Should().BeEquivalentTo(new PlayerNode(341, 371.845, 0, Bools.None).State);
+            n1.NewState(Input.Left | Input.Jump, Map.CollisionMap).State.Should().BeEquivalentTo(
+                new PlayerNode(341, 371.845, 0, Bools.None).State with { AppleTick = 1 });
         }
 
         [Fact]
@@ -831,7 +832,8 @@ namespace TestBrute
                 //output.WriteLine($"frame {i}\tstate: {n1.State}");
             }
 
-            n1.State.Should().BeEquivalentTo(new PlayerNode(431, 585.8956999999999, 2, Bools.CanDJump).State);
+            n1.State.Should().BeEquivalentTo(new PlayerNode(431, 585.8956999999999, 2, Bools.CanDJump).State
+                with { AppleTick = (byte)(inputs.Length % AppleClock.Period) });
         }
 
         [Fact]
@@ -865,7 +867,8 @@ namespace TestBrute
 
             n1 = n1.NewState(Input.Left, Map.CollisionMap);
 
-            n1.State.Should().BeEquivalentTo(new PlayerNode(741, 105.66000000000003, -6.199999999999999, Bools.None).State);
+            n1.State.Should().BeEquivalentTo(new PlayerNode(741, 105.66000000000003, -6.199999999999999, Bools.None).State
+                with { AppleTick = 1 });
         }
 
 

@@ -25,6 +25,7 @@ namespace Jump_Bruteforcer
     {
         private readonly ImmutableArray<Object> Objects;
         public ImageSource Bmp { get; init; }
+        internal ImageSource? AppleFrameB { get; }
         public CollisionMap CollisionMap { get; init; }
         public const int WIDTH = 801, HEIGHT = 609;
         public bool hasPlayerStart { get; init; } = false;
@@ -54,12 +55,32 @@ namespace Jump_Bruteforcer
             }
             objects.Sort(Comparer<Object>.Create((o1, o2) => o1.CollisionType.CompareTo(o2.CollisionType)));
             Objects = ImmutableArray.CreateRange(objects);
-            Bmp = GenerateCollisionImage();
+            Bmp = GenerateCollisionImage(false);
+            if (objects.Any(o => o.ObjectType == ObjectType.Apple))
+                AppleFrameB = GenerateCollisionImage(true);
             (var cmap, var vineDistance) = GenerateCollisionMap();
-            CollisionMap = new(cmap, platforms, vineDistance);
+            CollisionMap = new(cmap, platforms, vineDistance, AppleFrameB == null ? null : AppleCells());
         }
 
-        private ImageSource GenerateCollisionImage()
+        private byte[] AppleCells()
+        {
+            var cells = new byte[WIDTH * HEIGHT];
+            foreach (var apple in Objects)
+            {
+                if (apple.ObjectType != ObjectType.Apple) continue;
+                for (int dy = 0; dy < appleMask.GetLength(1); dy++)
+                for (int dx = 0; dx < appleMask.GetLength(0); dx++)
+                {
+                    int x = apple.X + dx - 5, y = apple.Y + dy - 8;
+                    if ((uint)x >= WIDTH || (uint)y >= HEIGHT) continue;
+                    if (appleMask[dx, dy]) cells[y * WIDTH + x] |= 1;
+                    if (appleMaskB[dx, dy]) cells[y * WIDTH + x] |= 2;
+                }
+            }
+            return cells;
+        }
+
+        private ImageSource GenerateCollisionImage(bool second)
         {
             DrawingGroup drawingGroup = new DrawingGroup();
             
@@ -71,7 +92,8 @@ namespace Jump_Bruteforcer
                         select o;
             foreach (Object o in query)
             {
-                BitmapSource img = toImage[o.ObjectType];
+                BitmapSource img = o.ObjectType == ObjectType.Apple
+                    ? (second ? appleB : appleA) : toImage[o.ObjectType];
                 // Match the hitbox grid exactly. DPI-scaled sizes blend pixels at overlapping sprite edges.
                 Rect rect = new Rect(o.X - 5, o.Y - 8, img.PixelWidth, img.PixelHeight);
                 drawingGroup.Children.Add(new ImageDrawing(img, rect));
@@ -88,7 +110,7 @@ namespace Jump_Bruteforcer
         {
 
             var query = (from o in Objects
-                         where o.CollisionType != CollisionType.None
+                         where o.CollisionType != CollisionType.None && o.ObjectType != ObjectType.Apple
                          let hitbox = toHitbox[o.ObjectType]
                          from spriteX in Enumerable.Range(0, hitbox.GetLength(0))
                          from spriteY in Enumerable.Range(0, hitbox.GetLength(1))
@@ -183,6 +205,8 @@ namespace Jump_Bruteforcer
 
         private static readonly Dictionary<ObjectType, BitmapSource> toImage;
         private static readonly Dictionary<ObjectType, bool[,]> toHitbox;
+        private static readonly BitmapSource appleA = AppleClock.Mask(false), appleB = AppleClock.Mask(true);
+        private static readonly bool[,] appleMask = GetHitbox(appleA), appleMaskB = GetHitbox(appleB);
         static Map()
         {
             toImage = new Dictionary<ObjectType, BitmapSource>();
@@ -190,6 +214,7 @@ namespace Jump_Bruteforcer
             foreach (string e in Enum.GetNames(typeof(ObjectType)))
             {
                 ObjectType o = (ObjectType)Enum.Parse(typeof(ObjectType), e);
+                if (o == ObjectType.Apple) continue;
                 BitmapSource img = GetImage(e.ToLowerInvariant());
                 // Cache immutable sprites so a later map can use them on a different dispatcher.
                 img.Freeze();

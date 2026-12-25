@@ -16,6 +16,8 @@ Instead, it is a transformation of the original visuals, the way it would look t
 
 ### Search options
 
+Changing a setting clears any incompatible **Align launch Y** or **Retry** selection. Re-enable it manually when it becomes available again. Hover over a disabled option to see which settings to change. The **A/D cost** menu remembers its value while disabled.
+
 - **Float32 (Y, VY)** uses single precision for initial Y and vertical speed, speed after jump release, gravity addition and Y integration. Collision probes during rollback still use double precision. The switch leaves movement and collision rules unchanged. It does not select a Jtool base engine. Search, replay and inspection use the same precision setting. Leave it off for double precision. Typed coordinates retain their original precision.
 - **Align launch Y · β** tries to infer a precise launch height for a straight jump toward the goal. Enable **Float32 (Y, VY)**, use zero initial speed and request one ordinary A* route. The estimate requires a solid floor and a unique height for the furthest landing in the probe. It covers flights within Y = 256 to below 512, up to one air jump and three releases. It does not scan other launch columns or model turns in the air. A successful result includes the waits and alignment from your original start. The status bar shows the hand-off frame and height. If the probe cannot supply a verified prefix, ordinary A* starts as usual.
 - **Retry at 0.02 · 1M states** enables a budget for the primary A* search. If the 0.1 search runs out of states, it retries from the original start with finer Y and speed keys. The launch attempt, initial search and retry share one million accepted A* states. The alignment solver and optional alternative routes have separate work costs. Hitting the limit leaves the result inconclusive. Leave retry off to keep the original uncapped A* search on large maps.
@@ -26,6 +28,14 @@ Instead, it is a transformation of the original visuals, the way it would look t
 - **Collect alternative routes** lists distinct jump patterns. Choose a route to update the path, notation and macro together. A positive frame delta shows the cost over the shortest route found. All candidates replay against the original goal (X within one pixel, rounded Y equal) or a warp. The goal fields keep the requested coordinates.
 
 Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`. Canceling a batch keeps completed exports and stops the remaining rooms.
+
+### Apple timing
+
+On maps with apples, **Route → Apple start tick** selects the room counter modulo 30 on the first input. The default is 0. All apples share the Jtool clock. Sprite A is active at ticks 0–14 and B at ticks 15–29. With the default setting, F015 uses A and F016 uses B. **Fixed A** and **Fixed B** match the two stationary settings. The main map previews the initial mask. **Inspect frames** shows the mask and tick used by each input, including in the magnifier.
+
+Start snapping uses the selected mask. Goal snapping accepts a pixel that opens later in the cycle. Each move uses the current mask, including after landing against a solid. A* first keeps one arrival per spatial state. If this pass exhausts its states after a phase-dependent collision, it retries with separate arrival ticks so it can wait for an opening. This can cost more memory and time. The precision retry budget also covers this pass. Optimal mode tracks arrival ticks from the outset. Standalone **Precise Y alignment** only accepts movements safe in both phases.
+
+For animated apples, **Valid start ticks** lists every initial counter value for which the final inputs replay successfully. The macro cannot set the room counter. For example, on `delphi1.jmap` select the goal (790, 530) manually because the map has no warp. From (433, 215) with default options and tick 0, the 804-frame route accepts ticks 0–6. A different route can have a different window.
 
 ### Map navigation
 
@@ -40,7 +50,7 @@ Left-drag the start or right-drag the goal. The dashed marker previews the posit
 At 4× or higher, squares mark individual frame positions along the route. Ctrl + left-click on the map to inspect the nearest frame. If a route revisits a pixel, the inspector prefers the visit closest to its current frame.
 
 The bruteforcer supports solids, playerkillers, water (1, 2, & 3), platforms, vines, and gravity flippers.
-Notable unsupported objects include anything dynamic (jump refreshers, apple animations, etc.).
+The solver supports synchronized two-frame Jtool apples. Jump refreshers, custom animation speeds and independently moving hazards remain unsupported.
 
 ## Precise Y alignment
 

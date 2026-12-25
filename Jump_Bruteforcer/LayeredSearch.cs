@@ -32,6 +32,7 @@ namespace Jump_Bruteforcer
 
         private readonly CollisionMap _map;
         private readonly PhysicsMode _physics;
+        private readonly byte _appleStart;
         private readonly (int x, int y) _goal;
         private readonly bool _ignoreFacing;
         private readonly bool _disableCactus;
@@ -49,7 +50,7 @@ namespace Jump_Bruteforcer
         private readonly Bools[] _flagOfIndex = new Bools[256];
         private int _flagCount;
 
-        private readonly VisitedStateSet _visited = new();
+        private readonly VisitedStateSet _visited;
         private readonly PathLinkStore _links = new();
         /// <summary>Keep the fewest-changes goal of each layer instead of the first one found.</summary>
         private readonly bool _preferConcise;        private readonly NeighborCandidate[] _scratch = new NeighborCandidate[PlayerNode.MaxNeighborCount];
@@ -88,9 +89,11 @@ namespace Jump_Bruteforcer
         /// </summary>
         public HashSet<(int Depth, Input Mask)>? Exclusions { get; set; }
 
-        public LayeredSearch(CollisionMap map, (int x, double y) start, (int x, int y) goal, double startVSpeed, bool disableCactus, bool useVerticalBound = true, bool preferConcise = true, PhysicsMode physics = PhysicsMode.Double)
+        public LayeredSearch(CollisionMap map, (int x, double y) start, (int x, int y) goal, double startVSpeed, bool disableCactus, bool useVerticalBound = true, bool preferConcise = true, PhysicsMode physics = PhysicsMode.Double, byte appleStart = 0)
         {
             _map = map;
+            _appleStart = map.HasApples ? appleStart : (byte)0;
+            _visited = new(timed: map.HasApples && _appleStart < AppleClock.Period);
             _goal = goal;
             _startX = start.x;
             _physics = physics;
@@ -134,7 +137,7 @@ namespace Jump_Bruteforcer
                 ulong[] vine = new ulong[WordsPerRow];
                 for (int x = 0; x < Map.WIDTH; x++)
                 {
-                    CollisionType type = _map.Collision[x, y];
+                    CollisionType type = _map.PossibleCollisions(x, y);
                     ulong bit = 1UL << (x & 63);
                     int word = x >> 6;
                     if (type != CollisionType.None) blocked[word] |= bit;
@@ -294,6 +297,7 @@ namespace Jump_Bruteforcer
                 X = _startX,
                 Y = _startY,
                 VSpeed = _startVSpeed,
+                AppleTick = _appleStart,
                 Flags = _disableCactus
                     ? Bools.CanDJump | Bools.FacingRight | Bools.JumpReleased
                     : Bools.CanDJump | Bools.FacingRight,
@@ -304,12 +308,18 @@ namespace Jump_Bruteforcer
             var cur = new Frontier();
             var next = new Frontier();
             cur.Add(root.X, root.Y, root.VSpeed, (byte)root.Flags, 0, BucketOf(root), 0);
-            _visited.Add(KeyOf(root));
+            _visited.Add(KeyOf(root), _appleStart);
 
             for (int layer = 0; layer < Map.WIDTH * Map.HEIGHT; layer++)
             {
                 Monitor?.Check(VisitedStates);
                 if (cur.Count == 0) return null;
+                // The entire frontier has the same elapsed frame count.
+                if (_map.HasApples)
+                {
+                    cur.AppleTick = AppleClock.At(_appleStart, layer);
+                    next.AppleTick = AppleClock.Next(cur.AppleTick);
+                }
                 int goalIndex = ExpandLayer(cur, next, layer, prune ? frameBound : uint.MaxValue, beamWidth);
                 LayersExplored = layer + 1;
                 if (goalIndex >= 0) return Reconstruct(goalIndex);
@@ -359,7 +369,9 @@ namespace Jump_Bruteforcer
                     CollectGroup(cur, begin, end, i);
                     State representative = cur.StateAt(i);
                     int emitted = 0;
-                    if (ContextClean(representative) && GroupFits(cur, representative))
+                    // A missing input group at one X might survive at another X
+                    // on the current sprite. Simulate those members individually.
+                    if (!_map.HasApples && ContextClean(representative) && GroupFits(cur, representative))
                     {
                         emitted = EmitGrouped(cur, next, layer, frameBound, next);
                         if (emitted > 0)
@@ -525,7 +537,7 @@ namespace Jump_Bruteforcer
             }
             if (!InBounds(state.X, state.Y)) return false;
             ulong key = KeyOf(state);
-            if (!_visited.Add(key)) return false;
+            if (!_visited.Add(key, next.AppleTick)) return false;
             if (frameBound != uint.MaxValue && (ulong)(uint)(layer + 1) + Heuristic(state.X, state.Y) > frameBound)
             {
                 return false;
@@ -678,7 +690,8 @@ namespace Jump_Bruteforcer
                 Array.Clear(Processed, 0, Count);
             }
 
-            public State StateAt(int i) => new() { X = X[i], Y = Y[i], VSpeed = V[i], Flags = (Bools)Flags[i] };
+            public byte AppleTick;
+            public State StateAt(int i) => new() { X = X[i], Y = Y[i], VSpeed = V[i], Flags = (Bools)Flags[i], AppleTick = AppleTick };
 
             public int Add(int x, double y, double v, byte flags, int index, int vkey, int runs)
             {

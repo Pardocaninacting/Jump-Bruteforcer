@@ -29,6 +29,8 @@ namespace Jump_Bruteforcer
         public double Y { get; init; }
         public double VSpeed { get; init; }
         public Bools Flags { get; init; }
+        // Counter used for the next collision event, independent of search cost.
+        public byte AppleTick { get; init; }
         public int RoundedY { get { return (int)Math.Round(Y); } }
 
 
@@ -104,7 +106,7 @@ namespace Jump_Bruteforcer
         /// </summary>
         /// <returns>a Hashset of playerNodes</returns>
         public static int GetNeighborCandidates(State currentState, CollisionMap CollisionMap, NeighborCandidate[] neighbors, bool trackJumpReleased = false, bool ignoreFacing = false,
-            PhysicsMode physics = PhysicsMode.Double, bool fine = false)
+            PhysicsMode physics = PhysicsMode.Double, bool fine = false, Action? onAppleBlock = null)
         {
             int neighborCount = 0;
             PlayerUpdateContext updateContext = Player.PrepareUpdateContext(currentState, CollisionMap);
@@ -169,7 +171,7 @@ namespace Jump_Bruteforcer
             /// </summary>
             void EmitGroup(CollisionMap collisionMap, NeighborCandidate[] candidates, Input middle, Input left, Input right, int nudgeShift, ref int count)
             {
-                State? middleState = Player.Update(currentState, middle, collisionMap, updateContext, out bool middleCollided, physics);
+                State? middleState = Player.Update(currentState, middle, collisionMap, updateContext, out bool middleCollided, physics, onAppleBlock);
                 if (middleState is not State middleResult || !Player.IsAlive(middleResult))
                 {
                     AddSimulated(collisionMap, candidates, left, ref count);
@@ -212,20 +214,20 @@ namespace Jump_Bruteforcer
             {
                 bool kidUpsidedown = (currentState.Flags & Bools.ParentInvertedGravity) == Bools.ParentInvertedGravity;
                 int x = middleResult.X + sign * PhysicsParams.WALKING_SPEED;
-                if (collisionMap.GetCollisionTypes(x, middleResult.Y, kidUpsidedown) != CollisionType.None)
+                if (collisionMap.GetCollisionTypes(x, middleResult.Y, kidUpsidedown, currentState.AppleTick) != CollisionType.None)
                 {
                     derived = default;
                     return false;
                 }
 
                 Bools flags = sign > 0 ? middleResult.Flags | Bools.FacingRight : middleResult.Flags & ~Bools.FacingRight;
-                derived = new State { X = x, Y = middleResult.Y, VSpeed = middleResult.VSpeed, Flags = flags };
+                derived = middleResult with { X = x, Flags = flags };
                 return Player.IsAlive(derived);
             }
 
             void AddSimulated(CollisionMap collisionMap, NeighborCandidate[] candidates, Input input, ref int count)
             {
-                State? nextState = Player.Update(currentState, input, collisionMap, updateContext, physics);
+                State? nextState = Player.Update(currentState, input, collisionMap, updateContext, out _, physics, onAppleBlock);
                 if (nextState is not State state || !Player.IsAlive(state))
                 {
                     return;
@@ -280,7 +282,7 @@ namespace Jump_Bruteforcer
             for (int i = 0; i < count; i++)
             {
                 NeighborCandidate candidate = candidates[i];
-                yield return (new PlayerNode(candidate.State, Physics), candidate.Input, candidate.Key);
+                yield return (new PlayerNode(candidate.State, Physics), candidate.Input, WithClock(candidate.Key, candidate.State.AppleTick));
             }
         }
 
@@ -310,7 +312,8 @@ namespace Jump_Bruteforcer
             }
 
             return State.X == other.State.X & ApproximatelyEquals(State.Y, other.State.Y) &
-            ApproximatelyEquals(State.VSpeed, other.State.VSpeed) & State.Flags == other.State.Flags;
+            ApproximatelyEquals(State.VSpeed, other.State.VSpeed) & State.Flags == other.State.Flags &
+            State.AppleTick == other.State.AppleTick;
         }
 
         private static double Quantize(double a)
@@ -322,8 +325,9 @@ namespace Jump_Bruteforcer
             return Quantize(a) == Quantize(b);
         }
 
-        public override int GetHashCode() => StateKey(State).GetHashCode();
-        public ulong Hash() => StateKey(State);
+        public override int GetHashCode() => Hash().GetHashCode();
+        private static ulong WithClock(ulong key, byte tick) => key ^ ((ulong)tick << 47);
+        public ulong Hash() => WithClock(StateKey(State), State.AppleTick);
 
         /// <summary>
         /// The flags that actually influence the simulation. FacingRight is only read by the
@@ -333,6 +337,8 @@ namespace Jump_Bruteforcer
         public static Bools NormalizeFlags(Bools flags, bool ignoreFacing) =>
             ignoreFacing ? flags & ~Bools.FacingRight : flags;
 
+        // Spatial key only. Timed searches pair it with AppleTick in VisitedStateSet.
+        // Siblings generated by a single step always share the same clock.
         public static ulong StateKey(State state) => StateKey(state, ignoreFacing: false);
 
         public static ulong StateKey(State state, bool ignoreFacing, bool fine = false)

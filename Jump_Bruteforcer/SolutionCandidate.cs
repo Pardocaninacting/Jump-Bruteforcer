@@ -32,6 +32,9 @@ namespace Jump_Bruteforcer
         /// <summary>Position in the list, shown to the user.</summary>
         public int Index { get; }
         public PhysicsMode Physics { get; init; }
+        public byte? AppleStart { get; init; }
+        /// <summary>Bit t indicates a successful full replay at animated start tick t.</summary>
+        public uint ValidAppleStarts { get; init; }
         public int Frames { get; }
         /// <summary>Input changes, i.e. how many runs the notation is written in.</summary>
         public int Runs { get; }

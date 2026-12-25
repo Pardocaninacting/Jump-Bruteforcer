@@ -13,6 +13,7 @@ public partial class FrameInspector : Window
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Stopwatch elapsed = new();
     private readonly FrameTrack[] tracks;
+    private readonly ImageSource? mapA, mapB;
     private double pending;
     private bool fullMap;
     private FrameTrack track = null!;
@@ -24,13 +25,15 @@ public partial class FrameInspector : Window
     private static readonly Geometry PlayShape = Geometry.Parse("M32,16 L0,32 L0,0 Z");
     private static readonly Geometry PauseShape = Geometry.Parse("M2,0 H12 V32 H2 Z M20,0 H30 V32 H20 Z");
 
-    internal FrameInspector(FrameTrack[] routes, int index, string file, ImageSource? map = null)
+    internal FrameInspector(FrameTrack[] routes, int index, string file, ImageSource? map = null, ImageSource? second = null)
     {
         InitializeComponent();
         tracks = routes;
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         FileLabel.Text = file;
+        mapA = map;
+        mapB = second;
         Plot.MapImage = Loupe.MapImage = map;
         Loupe.IsDetail = true;
         Plot.Seek = Tape.Seek = Seek;
@@ -182,6 +185,12 @@ public partial class FrameInspector : Window
     private void Refresh()
     {
         int f = track.Frame;
+        if (track.AppleTick is byte tick)
+        {
+            AppleReadout.Visibility = Visibility.Visible;
+            AppleReadout.Text = $"Apple {AppleClock.Label(tick)}";
+            Plot.MapImage = Loupe.MapImage = AppleClock.IsB(tick) ? mapB ?? mapA : mapA;
+        }
         if (comparison != null)
         {
             if (comparison.ReferenceFrame(f) is int other)

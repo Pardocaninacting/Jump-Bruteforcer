@@ -14,6 +14,8 @@ internal sealed class FrameTrack
     public IList<Point> Points { get; }
     public AlignmentResult? Alignment { get; }
     public PhysicsMode Physics { get; }
+    private readonly byte? appleStart;
+    internal byte? AppleTick => appleStart is byte start ? AppleClock.At(start, Math.Max(0, Frame - 1)) : null;
     public (float Min, float Max) RestBand { get; }
     public string Label { get; }
     public string ReferenceLabel { get; } = "";
@@ -47,6 +49,7 @@ internal sealed class FrameTrack
         : this(route.Inputs, route.Points, route.Label)
     {
         Physics = route.Physics;
+        appleStart = route.AppleStart;
         ReferenceLabel = $"#{route.Index}  {route.Frames}f" + (route.FrameDelta > 0 ? $" (+{route.FrameDelta}f)" : "");
     }
 

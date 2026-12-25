@@ -14,6 +14,29 @@ public class TestPrecisionSearch
     }
 
     [Fact]
+    public void UnavailableOptionsCannotBeReactivatedByChangingModes()
+    {
+        var search = new Search((401, 343.4), (560, 336), new CollisionMap(null, null))
+            { UseFloat32 = true, AlignLaunch = true, RetryPrecision = true };
+        search.CandidateCount = 2;
+        Assert.False(search.AlignLaunch);
+        Assert.True(search.RetryPrecision);
+        search.CandidateCount = 1;
+        Assert.True(search.CanAlignLaunch);
+        Assert.False(search.AlignLaunch);
+
+        search.AlignLaunch = true;
+        search.UseLayeredBfs = true;
+        Assert.False(search.AlignLaunch);
+        Assert.False(search.RetryPrecision);
+        search.AlignLaunch = search.RetryPrecision = true;
+        search.UseLayeredBfs = false;
+        Assert.True(search.CanAlignLaunch && search.CanRetryPrecision);
+        Assert.False(search.AlignLaunch);
+        Assert.False(search.RetryPrecision);
+    }
+
+    [Fact]
     public void PrecisionBelongsToEachRouteAndSurvivesReleaseAndRollback()
     {
         var map = new CollisionMap(new Dictionary<(int, int), CollisionType> { [(401, 344)] = CollisionType.Solid }, null);

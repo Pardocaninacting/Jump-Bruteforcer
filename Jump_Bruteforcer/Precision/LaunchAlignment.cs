@@ -23,7 +23,7 @@ internal static class LaunchAlignment
         while (true)
         {
             var next = Player.Update(ready, Input.Neutral, map, Mode);
-            if (next == ready) break;
+            if (next is State wait && (wait with { AppleTick = ready.AppleTick }) == ready) break;
             if (next is not State s || !Player.IsAlive(s) || s.X != start.X || prefix.Count >= 16) return null;
             prefix.Add(Input.Neutral);
             ready = s;
@@ -31,8 +31,8 @@ internal static class LaunchAlignment
 
         int row = ready.RoundedY;
         if (row is < 256 or >= 511 || ready.Flags != start.Flags ||
-            map.GetCollisionTypes(start.X, row, false) != CollisionType.None ||
-            map.GetCollisionTypes(start.X, row + 1, false) != CollisionType.Solid) return null;
+            map.PossibleCollisions(start.X, row) != CollisionType.None ||
+            map.PossibleCollisions(start.X, row + 1) != CollisionType.Solid) return null;
 
         // Check stability with the same collision rollback as the route search.
         int first = -1, last = -1;
@@ -40,7 +40,8 @@ internal static class LaunchAlignment
         {
             if ((k & 1023) == 0) token.ThrowIfCancellationRequested();
             State candidate = ready with { Y = k / (double)Scale };
-            if (Player.Update(candidate, Input.Neutral, map, Mode) != candidate) continue;
+            if (Player.Update(candidate, Input.Neutral, map, Mode) is not State wait ||
+                (wait with { AppleTick = candidate.AppleTick }) != candidate) continue;
             if (first < 0) first = k;
             else if (last + 1 != k) return null;
             last = k;
@@ -70,7 +71,7 @@ internal static class LaunchAlignment
             if (Player.Update(actual, input, map, Mode) is not State next || !Player.IsAlive(next)) return null;
             actual = next;
         }
-        return actual == (start with { Y = target }) ? new(actual, prefix) : null;
+        return actual == (start with { Y = target, AppleTick = actual.AppleTick }) ? new(actual, prefix) : null;
     }
 
     private static int? FindUniqueHeight(CollisionMap map, int startX, int goalX, int first, int last, CancellationToken token)
@@ -109,7 +110,7 @@ internal static class LaunchAlignment
                         int row = (int)Math.Round(a / (double)Scale);
                         b = Math.Min(hi + delta, row * Scale + Scale / 2 - (row & 1));
                         b -= (b - a) & 1;
-                        var mask = map.GetCollisionTypes(nx, row, false);
+                        var mask = map.Collision[nx, row];
                         if ((mask & CollisionType.Killer) != 0) continue;
                         if ((mask & CollisionType.Warp) != 0 || ((mask & CollisionType.Solid) != 0 && v > 0))
                         {
