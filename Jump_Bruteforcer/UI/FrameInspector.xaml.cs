@@ -56,7 +56,7 @@ public partial class FrameInspector : Window
         Notation.Visibility = precise ? Visibility.Visible : Visibility.Collapsed;
         Notation.Text = string.IsNullOrEmpty(track.Label) ? "At rest" : track.Label;
         Notation.ToolTip = Notation.Text;
-        Format.Text = precise ? "Y · float32" : "Y · double";
+        Format.Text = track.Physics == PhysicsMode.Float32 ? "Y · float32" : "Y · double";
         GoalLabel.Text = precise ? "Target Y  " + AlignmentSolver.FormatY(track.Points[^1].Y) : "End";
         if (track.Alignment is { } alignment)
             Summary.Text = alignment.Jumps.Count == 1 ? "1 jump" : $"{alignment.Jumps.Count} jumps";

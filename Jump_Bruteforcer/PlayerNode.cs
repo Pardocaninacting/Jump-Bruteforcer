@@ -73,11 +73,16 @@ namespace Jump_Bruteforcer
         public static readonly ImmutableArray<Input> inputs = ImmutableArray.Create(Input.Neutral, Input.Left, Input.Right);
         public static readonly ImmutableArray<Input> inputsJump = ImmutableArray.Create(Input.Jump, Input.Left | Input.Jump, Input.Right | Input.Jump, Input.Jump | Input.Release, Input.Left | Input.Jump | Input.Release, Input.Right | Input.Jump | Input.Release);
         public static readonly ImmutableArray<Input> inputsRelease = ImmutableArray.Create(Input.Release, Input.Left | Input.Release, Input.Right | Input.Release);
-        public PlayerNode(int x, double y, double vSpeed, Bools flags = Bools.CanDJump | Bools.FacingRight, Input? action = null, int nodeIndex = 0) =>
-            (State, NodeIndex, PathCost) = (new State() { X = x, Y = y, VSpeed = vSpeed, Flags = flags }, nodeIndex, uint.MaxValue);
-
-        public PlayerNode(State state)
+        public PhysicsMode Physics { get; }
+        public PlayerNode(int x, double y, double vSpeed, Bools flags = Bools.CanDJump | Bools.FacingRight, Input? action = null, int nodeIndex = 0, PhysicsMode physics = PhysicsMode.Double)
+            : this(new State { X = x, Y = physics.Store(y), VSpeed = physics.Store(vSpeed), Flags = flags }, physics)
         {
+            NodeIndex = nodeIndex;
+        }
+
+        public PlayerNode(State state, PhysicsMode physics = PhysicsMode.Double)
+        {
+            Physics = physics;
             State = state;
             PathCost = uint.MaxValue;
         }
@@ -98,7 +103,8 @@ namespace Jump_Bruteforcer
         /// Release input is only generated while the key is still held, which forbids the cactus technique.
         /// </summary>
         /// <returns>a Hashset of playerNodes</returns>
-        public static int GetNeighborCandidates(State currentState, CollisionMap CollisionMap, NeighborCandidate[] neighbors, bool trackJumpReleased = false, bool ignoreFacing = false)
+        public static int GetNeighborCandidates(State currentState, CollisionMap CollisionMap, NeighborCandidate[] neighbors, bool trackJumpReleased = false, bool ignoreFacing = false,
+            PhysicsMode physics = PhysicsMode.Double)
         {
             int neighborCount = 0;
             PlayerUpdateContext updateContext = Player.PrepareUpdateContext(currentState, CollisionMap);
@@ -163,7 +169,7 @@ namespace Jump_Bruteforcer
             /// </summary>
             void EmitGroup(CollisionMap collisionMap, NeighborCandidate[] candidates, Input middle, Input left, Input right, int nudgeShift, ref int count)
             {
-                State? middleState = Player.Update(currentState, middle, collisionMap, updateContext, out bool middleCollided);
+                State? middleState = Player.Update(currentState, middle, collisionMap, updateContext, out bool middleCollided, physics);
                 if (middleState is not State middleResult || !Player.IsAlive(middleResult))
                 {
                     AddSimulated(collisionMap, candidates, left, ref count);
@@ -219,7 +225,7 @@ namespace Jump_Bruteforcer
 
             void AddSimulated(CollisionMap collisionMap, NeighborCandidate[] candidates, Input input, ref int count)
             {
-                State? nextState = Player.Update(currentState, input, collisionMap, updateContext);
+                State? nextState = Player.Update(currentState, input, collisionMap, updateContext, physics);
                 if (nextState is not State state || !Player.IsAlive(state))
                 {
                     return;
@@ -270,11 +276,11 @@ namespace Jump_Bruteforcer
         public IEnumerable<(PlayerNode Node, Input Input, ulong Hash)> GetNeighbors(CollisionMap CollisionMap, bool trackJumpReleased = false, bool ignoreFacing = false)
         {
             var candidates = new NeighborCandidate[MaxNeighborCount];
-            int count = GetNeighborCandidates(State, CollisionMap, candidates, trackJumpReleased, ignoreFacing);
+            int count = GetNeighborCandidates(State, CollisionMap, candidates, trackJumpReleased, ignoreFacing, Physics);
             for (int i = 0; i < count; i++)
             {
                 NeighborCandidate candidate = candidates[i];
-                yield return (new PlayerNode(candidate.State), candidate.Input, candidate.Key);
+                yield return (new PlayerNode(candidate.State, Physics), candidate.Input, candidate.Key);
             }
         }
 
@@ -287,10 +293,10 @@ namespace Jump_Bruteforcer
         public PlayerNode? NewState(Input input, CollisionMap CollisionMap)
         {
 
-            State? newState = Player.Update(State, input, CollisionMap);
+            State? newState = Player.Update(State, input, CollisionMap, Physics);
             if (newState != null)
             {
-                return new PlayerNode(newState.Value);
+                return new PlayerNode(newState.Value, Physics);
             }
             return null;
             

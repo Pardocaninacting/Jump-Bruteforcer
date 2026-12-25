@@ -15,6 +15,7 @@ internal static class SearchJob
         bool optimal = source.UseLayeredBfs, concise = source.PreferConcise;
         bool noCactus = source.DisableCactus, collect = source.CollectEqualSolutions;
         int penalty = source.NudgePenalty;
+        bool single = source.UseFloat32;
 
         return Task.Run(() =>
         {
@@ -22,6 +23,7 @@ internal static class SearchJob
             {
                 Monitor = monitor,
                 StartingVSpeed = speed,
+                UseFloat32 = single,
                 DisableCactus = noCactus,
                 UseLayeredBfs = optimal,
                 PreferConcise = concise,

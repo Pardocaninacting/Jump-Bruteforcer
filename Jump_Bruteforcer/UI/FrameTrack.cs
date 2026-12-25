@@ -13,6 +13,7 @@ internal sealed class FrameTrack
     private readonly IReadOnlyList<Input> inputs;
     public IList<Point> Points { get; }
     public AlignmentResult? Alignment { get; }
+    public PhysicsMode Physics { get; }
     public (float Min, float Max) RestBand { get; }
     public string Label { get; }
     public string ReferenceLabel { get; } = "";
@@ -45,12 +46,14 @@ internal sealed class FrameTrack
     internal FrameTrack(SolutionCandidate route)
         : this(route.Inputs, route.Points, route.Label)
     {
+        Physics = route.Physics;
         ReferenceLabel = $"#{route.Index}  {route.Frames}f" + (route.FrameDelta > 0 ? $" (+{route.FrameDelta}f)" : "");
     }
 
     internal FrameTrack(AlignmentResult result, int x, AlignmentColumn column, string notation)
         : this(result.Inputs, result.Frames.Select(f => new Point(x, f.Y)).ToArray(), notation)
     {
+        Physics = PhysicsMode.Float32;
         Alignment = result;
         RestBand = FindRestBand(column, result.Frames[^1].Y);
     }

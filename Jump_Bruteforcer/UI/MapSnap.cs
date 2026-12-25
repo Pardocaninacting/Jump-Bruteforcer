@@ -6,13 +6,13 @@ internal static class MapSnap
 {
     internal const int Radius = 32;
 
-    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled) =>
-        Resolve(map, source, enabled, goal: false);
+    internal static MapSnapResult Start(CollisionMap map, MapPick source, bool enabled, PhysicsMode physics = PhysicsMode.Double) =>
+        Resolve(map, new MapPick(source.X, physics.Store(source.StartY)), enabled, goal: false, physics);
 
     internal static MapSnapResult Goal(CollisionMap map, MapPick source, bool enabled) =>
         Resolve(map, new MapPick(source.X, source.GoalRow), enabled, goal: true);
 
-    private static MapSnapResult Resolve(CollisionMap map, MapPick source, bool enabled, bool goal)
+    private static MapSnapResult Resolve(CollisionMap map, MapPick source, bool enabled, bool goal, PhysicsMode physics = PhysicsMode.Double)
     {
         if (!enabled || (source.ValidStart && Available(source.X, source.StartRow)))
             return new(source, false, false);
@@ -28,7 +28,7 @@ internal static class MapSnap
                 if (!Available(x, row)) continue;
                 Consider(x, row, floor: false);
                 if (!goal && row < source.StartY && map.GetCollisionTypes(x, row + 1, false).HasFlag(CollisionType.Solid))
-                    Consider(x, row + (float)PhysicsParams.GRAVITY, floor: true);
+                    Consider(x, physics.Store(row + (float)PhysicsParams.GRAVITY), floor: true);
             }
         }
         return best is MapPick pick ? new(pick, true, false) : new(source, false, true);
@@ -49,7 +49,7 @@ internal static class MapSnap
             if (best != null && key.CompareTo(bestKey) >= 0) return;
             if (floor)
             {
-                var next = new PlayerNode(x, y, 0).NewState(Input.Neutral, map)?.State;
+                var next = new PlayerNode(x, y, 0, physics: physics).NewState(Input.Neutral, map)?.State;
                 if (next is not State state || state.X != x || state.Y != y || state.VSpeed != 0) return;
             }
             best = new(x, y);

@@ -61,6 +61,22 @@ namespace Jump_Bruteforcer
         private (int x, double y) start;
         private (int x, int y) goal;
         private string _strat = "";
+        private bool useFloat32;
+        public bool UseFloat32
+        {
+            get => useFloat32;
+            set
+            {
+                if (useFloat32 == value) return;
+                useFloat32 = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveStartY));
+            }
+        }
+        public PhysicsMode Physics => UseFloat32 ? PhysicsMode.Float32 : PhysicsMode.Double;
+        public double EffectiveStartY => Physics.Store(StartY);
+        private PlayerNode Root() => new(start.x, start.y, startingVSpeed, RootFlags(DisableCactus), physics: Physics);
+
         private bool disableCactus = false;
         private int nudgePenalty = 1;
         private bool preferConcise = true;
@@ -114,7 +130,7 @@ namespace Jump_Bruteforcer
         private String macro = "";
         public PointCollection PlayerPath { get { return playerPath; } set { playerPath = value; OnPropertyChanged(); } }
         public int StartX { get { return start.x; } set { start.x = value; OnPropertyChanged(); } }
-        public double StartY { get { return start.y; } set { start.y = value; OnPropertyChanged(); } }
+        public double StartY { get { return start.y; } set { start.y = value; OnPropertyChanged(); OnPropertyChanged(nameof(EffectiveStartY)); } }
         public int GoalX { get { return goal.x; } set { goal.x = Math.Clamp(value, 0, Map.WIDTH - 1); OnPropertyChanged(); } }
         public int GoalY { get { return goal.y; } set { goal.y = Math.Clamp(value, 0, Map.HEIGHT - 1); OnPropertyChanged(); } }
         public string Strat { get { return _strat; } set { _strat = value; OnPropertyChanged(); } }
@@ -445,7 +461,7 @@ namespace Jump_Bruteforcer
             if (CandidateCount > 1)
             {
                 Monitor?.Begin("Alternative routes · layered search");
-                var collector = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound) { Monitor = Monitor };
+                var collector = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, physics: Physics) { Monitor = Monitor };
                 var sweepWork = new LinkedList<List<(int Depth, Input Mask)>>();
                 var sweepTried = new HashSet<string>();
                 sweepWork.AddLast(new List<(int Depth, Input Mask)>());
@@ -477,7 +493,7 @@ namespace Jump_Bruteforcer
                     }
                     gathered.Add(new SolutionCandidate(gathered.Count + 1, path.Count, InputChanges(path),
                         path.Count - frames, SearchOutput.GetMacro(path), Strategy(path),
-                        SearchOutput.GetPathPoints(new PlayerNode(start.x, start.y, startingVSpeed), path, CollisionMap),
+                        SearchOutput.GetPathPoints(Root(), path, CollisionMap),
                         sweepFingerprint, SearchOutput.GetVerticalInputString(path, true)) { Inputs = path.ToImmutableArray() });
 
                     // Same branching as the pass above: the last jump goes on last so the stack pops it
@@ -539,7 +555,7 @@ namespace Jump_Bruteforcer
             {
                 Candidates.Add(new SolutionCandidate(Candidates.Count + 1, candidate.Frames, candidate.Runs,
                     candidate.Frames - shortest, candidate.Macro, candidate.Strat, candidate.Points,
-                    candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs });
+                    candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs, Physics = Physics });
             }
 
             SelectedCandidateIndex = 0;
@@ -608,7 +624,7 @@ namespace Jump_Bruteforcer
                     }
                     gathered.Add(new SolutionCandidate(gathered.Count + 1, variant.Count,
                         InputChanges(variant), variant.Count - frames, SearchOutput.GetMacro(variant),
-                        Strategy(variant), SearchOutput.GetPathPoints(new PlayerNode(start.x, start.y, startingVSpeed), variant, CollisionMap),
+                        Strategy(variant), SearchOutput.GetPathPoints(Root(), variant, CollisionMap),
                         fingerprint, SearchOutput.GetVerticalInputString(variant, true)) { Inputs = variant.ToImmutableArray() });
                 }
             }
@@ -618,14 +634,11 @@ namespace Jump_Bruteforcer
         private bool ReachesGoal(IReadOnlyList<Input> inputs)
         {
             Monitor?.Cancellation.ThrowIfCancellationRequested();
-            PlayerNode current = new(start.x, start.y, startingVSpeed);
+            PlayerNode current = Root();
             foreach (Input input in inputs)
             {
                 PlayerNode? next = current.NewState(input, CollisionMap);
-                if (next is null)
-                {
-                    return false;
-                }
+                if (next == null || !Player.IsAlive(next)) return false;
                 current = next;
             }
             return CollisionMap.ReachesGoal(current.State.X, current.State.RoundedY, goal);
@@ -693,8 +706,8 @@ namespace Jump_Bruteforcer
         private string Fingerprint(List<Input> inputs)
         {
             StringBuilder sb = new();
-            PlayerNode current = new(start.x, start.y, startingVSpeed);
-            sb.Append(current.State.X).Append(':').Append(current.State.RoundedY).Append(';');
+            PlayerNode current = Root();
+            sb.Append(current.State.X).Append(':').Append(UseFloat32 ? current.State.Y : current.State.RoundedY).Append(';');
             foreach (Input input in inputs)
             {
                 PlayerNode? next = current.NewState(input, CollisionMap);
@@ -703,7 +716,7 @@ namespace Jump_Bruteforcer
                     break;
                 }
                 current = next;
-                sb.Append(current.State.X).Append(':').Append(current.State.RoundedY).Append(';');
+                sb.Append(current.State.X).Append(':').Append(UseFloat32 ? current.State.Y : current.State.RoundedY).Append(';');
             }
             return sb.ToString();
         }
@@ -739,12 +752,12 @@ namespace Jump_Bruteforcer
             LayeredBeamSucceeded = false;
             LayeredSimulations = 0;
 
-            PlayerNode root = new PlayerNode(start.x, start.y, startingVSpeed, RootFlags(DisableCactus));
+            PlayerNode root = Root();
             // The layered search uses its own admissible table; this fill only feeds the heat map.
             FloodFill();
             FloodFillElapsed = Stopwatch.GetElapsedTime(startTime);
             var layeredStart = Stopwatch.GetTimestamp();
-            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise) { Monitor = Monitor };
+            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise, Physics) { Monitor = Monitor };
             List<Input>? inputs;
             if (LayeredUsesAStarBound)
             {
@@ -826,7 +839,7 @@ namespace Jump_Bruteforcer
             // FacingRight is invisible to the physics on a map without vines, so it is
             // left out of the deduplication key and roughly halves the state space.
             bool ignoreFacing = !CollisionMap.HasVines && !PlayerNode.DisableFacingNormalization;
-            PlayerNode root = new PlayerNode(start.x, start.y, startingVSpeed, RootFlags(disableCactus));
+            PlayerNode root = Root();
 
             root.PathCost = 0;
             int nodesVisited;
@@ -902,7 +915,7 @@ namespace Jump_Bruteforcer
 
                     int currentPixelIndex = PixelIndex(v.X, v.RoundedY);
                     uint currentPathCost = vCost;
-                    int neighborCount = PlayerNode.GetNeighborCandidates(vState, CollisionMap, neighborCandidates, disableCactus, ignoreFacing);
+                    int neighborCount = PlayerNode.GetNeighborCandidates(vState, CollisionMap, neighborCandidates, disableCactus, ignoreFacing, Physics);
                     for (int i = 0; i < neighborCount; i++)
                     {
                         NeighborCandidate candidate = neighborCandidates[i];

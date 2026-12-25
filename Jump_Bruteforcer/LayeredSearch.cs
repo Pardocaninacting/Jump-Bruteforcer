@@ -31,6 +31,7 @@ namespace Jump_Bruteforcer
         private const uint FarDistance = 1u << 20;
 
         private readonly CollisionMap _map;
+        private readonly PhysicsMode _physics;
         private readonly (int x, int y) _goal;
         private readonly bool _ignoreFacing;
         private readonly bool _disableCactus;
@@ -87,13 +88,14 @@ namespace Jump_Bruteforcer
         /// </summary>
         public HashSet<(int Depth, Input Mask)>? Exclusions { get; set; }
 
-        public LayeredSearch(CollisionMap map, (int x, double y) start, (int x, int y) goal, double startVSpeed, bool disableCactus, bool useVerticalBound = true, bool preferConcise = true)
+        public LayeredSearch(CollisionMap map, (int x, double y) start, (int x, int y) goal, double startVSpeed, bool disableCactus, bool useVerticalBound = true, bool preferConcise = true, PhysicsMode physics = PhysicsMode.Double)
         {
             _map = map;
             _goal = goal;
             _startX = start.x;
-            _startY = start.y;
-            _startVSpeed = startVSpeed;
+            _physics = physics;
+            _startY = physics.Store(start.y);
+            _startVSpeed = physics.Store(startVSpeed);
             _ignoreFacing = !map.HasVines;
             _disableCactus = disableCactus;
             _preferConcise = preferConcise;
@@ -406,7 +408,7 @@ namespace Jump_Bruteforcer
         private bool GroupFits(Frontier cur, State representative)
         {
             Array.Clear(_groupMask, 0, MaxGroups);
-            int n = PlayerNode.GetNeighborCandidates(representative, _map, _scratch, _disableCactus, _ignoreFacing);
+            int n = PlayerNode.GetNeighborCandidates(representative, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
             SimulatedUpdates += n;
             for (int i = 0; i < n; i++)
             {
@@ -480,7 +482,7 @@ namespace Jump_Bruteforcer
                         }
                         else
                         {
-                            State? resolved = Player.Update(state, input, _map);
+                            State? resolved = Player.Update(state, input, _map, _physics);
                             SimulatedUpdates++;
                             if (resolved is not State full) continue;
                             target = full;
@@ -497,7 +499,7 @@ namespace Jump_Bruteforcer
         private void EmitDirect(Frontier cur, Frontier next, int layer, uint frameBound, int index)
         {
             State state = cur.StateAt(index);
-            int n = PlayerNode.GetNeighborCandidates(state, _map, _scratch, _disableCactus, _ignoreFacing);
+            int n = PlayerNode.GetNeighborCandidates(state, _map, _scratch, _disableCactus, _ignoreFacing, _physics);
             SimulatedUpdates += n;
             for (int i = 0; i < n; i++)
             {

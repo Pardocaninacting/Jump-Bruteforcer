@@ -76,12 +76,12 @@ namespace Jump_Bruteforcer
         /// <param name="collisionMap"></param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
-        public static State? Update(PlayerNode node, Input input, CollisionMap collisionMap) => Update(node.State, input, collisionMap);
+        public static State? Update(PlayerNode node, Input input, CollisionMap collisionMap) => Update(node.State, input, collisionMap, node.Physics);
 
-        public static State? Update(State state, Input input, CollisionMap collisionMap)
+        public static State? Update(State state, Input input, CollisionMap collisionMap, PhysicsMode physics = PhysicsMode.Double)
         {
             PlayerUpdateContext context = PrepareUpdateContext(state, collisionMap);
-            return Update(state, input, collisionMap, context);
+            return Update(state, input, collisionMap, context, physics);
         }
 
         internal static PlayerUpdateContext PrepareUpdateContext(State state, CollisionMap collisionMap)
@@ -122,15 +122,15 @@ namespace Jump_Bruteforcer
                 (context.JumpCollision & AnyJumpCollisions) != CollisionType.None;
         }
 
-        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context) =>
-            Update(state, input, collisionMap, context, out _);
+        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context, PhysicsMode physics) =>
+            Update(state, input, collisionMap, context, out _, physics);
 
         /// <summary>
         /// Same as the four argument overload, but also reports whether the collision resolution
         /// ran this frame. Sharing work between the horizontal variants of one frame is only valid
         /// when it did not, because the resolution rewrites Y, VSpeed and the flags.
         /// </summary>
-        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context, out bool collided)
+        internal static State? Update(State state, Input input, CollisionMap collisionMap, PlayerUpdateContext context, out bool collided, PhysicsMode physics)
         {
             collided = false;
             (int x, double y, double vSpeed, double hSpeed, Bools flags) = (state.X, state.Y, state.VSpeed, 0, state.Flags);
@@ -209,7 +209,7 @@ namespace Jump_Bruteforcer
             //  playerVJump
             if ((input & Input.Release) == Input.Release & (vSpeed < 0 & !globalGravInverted | vSpeed > 0 & globalGravInverted))
             {
-                vSpeed *= PhysicsParams.RELEASE_MULTIPLIER;
+                vSpeed = physics.Store(vSpeed * PhysicsParams.RELEASE_MULTIPLIER);
             }
             //  d-trick: pressing A or D while the kid stands on a block or platform shifts the
             //  horizontal speed by one pixel for this frame. oPlatform and the slide blocks
@@ -286,9 +286,10 @@ namespace Jump_Bruteforcer
 
 
             //apply friction, gravity, hspeed/vspeed:
-            vSpeed += kidUpsidedown ? -PhysicsParams.GRAVITY : PhysicsParams.GRAVITY;
+            double gravity = kidUpsidedown ? -PhysicsParams.GRAVITY : PhysicsParams.GRAVITY;
+            vSpeed = physics == PhysicsMode.Float32 ? (float)vSpeed + (float)gravity : vSpeed + gravity;
             x += (int)hSpeed;
-            y += vSpeed;
+            y = physics.Store(y + vSpeed);
             //collision event
             var collisionTypes = collisionMap.GetCollisionTypes(x, y, kidUpsidedown);
             collided = collisionTypes != CollisionType.None;
@@ -333,7 +334,7 @@ namespace Jump_Bruteforcer
                             hSpeed = 0;
                         }
                         x += (int)hSpeed;
-                        y += vSpeed;
+                        y = physics.Store(y + vSpeed);
                         if (!PlaceFree(x, y, kidUpsidedown, collisionMap))
                         {
                             (x, y) = (xPrevious, yPrevious);
