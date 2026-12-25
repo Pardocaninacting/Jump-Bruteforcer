@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     private void SetStatus(string message, string color = "Muted")
     {
         Status.Text = message;
+        Status.ToolTip = message;
         Signal.Fill = (Brush)FindResource(color);
     }
 
@@ -263,6 +264,7 @@ public partial class MainWindow : Window
 
     private async Task SolveRoomsAsync(string[] rooms, string output)
     {
+        var batch = new BatchExport(output);
         int saved = 0;
         using var request = new CancellationTokenSource();
         running = request;
@@ -285,26 +287,25 @@ public partial class MainWindow : Window
                     ShowMap(map, Path.Join(name, "instances.txt"));
                     if (!ValidStart() || !await SolveAsync(request.Token, prefix)) continue;
                     request.Token.ThrowIfCancellationRequested();
-                    Directory.CreateDirectory(output);
-                    File.WriteAllText(Path.Join(output, name + ".txt"), search.Macro);
                     SetBusy(false);
-                    ExportImage(Path.Join(output, name + ".png"));
+                    batch.Save(name, search.Macro, ExportImage);
                     saved++;
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, Path.GetFileName(room)); }
                 finally { SetBusy(true); }
             }
-            SetStatus($"Exported {saved} of {rooms.Length} rooms to {output}", saved == rooms.Length ? "GoalColor" : "Muted");
+            SetStatus($"Exported {saved} of {rooms.Length} rooms" + (saved > 0 ? $" to {batch.Folder}" : ""),
+                saved == rooms.Length ? "GoalColor" : "Muted");
         }
         catch (OperationCanceledException)
         {
-            SetStatus($"Batch canceled · {saved} of {rooms.Length} rooms exported", "Muted");
+            SetStatus($"Batch canceled · {saved} of {rooms.Length} rooms exported" + (saved > 0 ? $" to {batch.Folder}" : ""));
         }
         finally { running = null; SetBusy(false); }
     }
 
-    private void ExportImage(string file)
+    private void ExportImage(Stream stream)
     {
         WorkspaceRoot.UpdateLayout();
         var drawing = new DrawingVisual();
@@ -314,7 +315,6 @@ public partial class MainWindow : Window
         bitmap.Render(drawing);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = File.Create(file);
         encoder.Save(stream);
     }
 

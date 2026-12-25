@@ -30,10 +30,30 @@ namespace Jump_Bruteforcer
                 curr = curr.NewState(input, collisionMap)!;
                 states.Append('\n').Append(curr);
             }
-            string outputPath = Environment.GetEnvironmentVariable("JUMP_STATE_OUTPUT_DIRECTORY")
-                ?? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump Bruteforcer macros");
-            Directory.CreateDirectory(outputPath);
-            File.WriteAllText(Path.Join(outputPath, $"states.txt"), states.ToString());
+            // Diagnostics must never replace a room macro or prevent returning a
+            // verified route. Replace the old trace only after a complete write.
+            try
+            {
+                string outputPath = Environment.GetEnvironmentVariable("JUMP_STATE_OUTPUT_DIRECTORY")
+                    ?? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Jump Bruteforcer", "Diagnostics");
+                Directory.CreateDirectory(outputPath);
+                string temp = Path.Combine(outputPath, Path.GetRandomFileName());
+                var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write);
+                try
+                {
+                    using (stream)
+                    using (var writer = new StreamWriter(stream))
+                        writer.Write(states);
+                    File.Move(temp, Path.Combine(outputPath, "states.txt"), overwrite: true);
+                }
+                finally { File.Delete(temp); }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                ArgumentException or NotSupportedException or System.Security.SecurityException)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Could not save the route trace: {ex.Message}");
+            }
         }
 
         /// <summary>
