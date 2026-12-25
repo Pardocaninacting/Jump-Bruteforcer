@@ -16,7 +16,10 @@ Instead, it is a transformation of the original visuals, the way it would look t
 
 ### Search options
 
-- **Optimal mode** runs a layered search after A* to guarantee the shortest input sequence. It can take longer on large maps.
+- **Float32 (Y, VY)** uses single precision for initial Y and vertical speed, speed after jump release, gravity addition and Y integration. Collision probes during rollback still use double precision. The switch leaves movement and collision rules unchanged. It does not select a Jtool base engine. Search, replay and inspection use the same precision setting. Leave it off for double precision. Typed coordinates retain their original precision.
+- **Align launch Y · β** tries to infer a precise launch height for a straight jump toward the goal. Enable **Float32 (Y, VY)**, use zero initial speed and request one ordinary A* route. The estimate requires a solid floor and a unique height for the furthest landing in the probe. It covers flights within Y = 256 to below 512, up to one air jump and three releases. It does not scan other launch columns or model turns in the air. A successful result includes the waits and alignment from your original start. The status bar shows the hand-off frame and height. If the probe cannot supply a verified prefix, ordinary A* starts as usual.
+- **Retry at 0.02 · 1M states** enables a budget for the primary A* search. If the 0.1 search runs out of states, it retries from the original start with finer Y and speed keys. The launch attempt, initial search and retry share one million accepted A* states. The alignment solver and optional alternative routes have separate work costs. Hitting the limit leaves the result inconclusive. Leave retry off to keep the original uncapped A* search on large maps.
+- **Optimal mode** uses a layered search after A* with the selected physics. Launch alignment and precision retry are disabled in this mode. The result is limited by the states retained during deduplication.
 - **Prefer concise notation** removes unnecessary direction inputs. Optimal mode also favors fewer input changes at the same frame count.
 - **Disable cactus** allows at most one jump release per press.
 - **Allow A/D (d-trick)** permits a one-pixel nudge on a block or platform in engines that support it. The cost setting applies to the default search. Optimal mode minimizes frames.
@@ -56,7 +59,7 @@ press on frames 1 and 6, release on 2 and 10, and wait through frame 33.
 The dialog uses a separate normal-gravity, float32 vertical simulation. It reads the
 map's column, treats killers and warps as route-ending, and excludes water, platforms,
 vines and gravity switches in the jump area. It assumes static geometry and zero
-initial speed. The main search retains its existing physics and settings.
+initial speed. Using this dialog leaves the main search settings unchanged.
 **Copy timings** includes the exact end height of each segment. **Copy macro** uses
 the main emulator format. Replay precision depends on the game's physics.
 
@@ -66,7 +69,7 @@ After either search, choose **Inspect frames**. Press **?** to show shortcuts. F
 
 - Drag the trajectory, input strip or overview to seek. Use **← / →** for one frame, **Home / End** for the endpoints and **Space** to play or pause. **Shift + ← / →** moves between events matching the selected filter.
 - Click the frame display or press **Ctrl + G**. Enter a frame (`90`, `F090`) or offset (`+5`, `-5`) and press **Enter**. **Esc** cancels. Use **Page Up / Page Down** to switch routes. The event counter shows matches through the current frame out of all matches.
-- For a map route, compare the complete path with the 4× view around the current position. The readout and trajectory use the simulated double-precision Y. Collision checks use its rounded row. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
+- For a map route, compare the complete path with the 4× view around the current position. The readout and trajectory use the simulated Y at the selected precision, labelled double or float32. Collision checks use its rounded row. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
 - For precise alignment, inspect the float32 Y and vertical speed. The ruler counts representable float values to the target in ULPs. The stable range shows where the player can stand on this floor. Reaching the target while moving and coming to rest can occur on different frames.
 
 ### Compare routes
@@ -91,13 +94,13 @@ The gains come from three changes that do not alter which states the search visi
 ## Limitations
 - Memory and time intensive for large-screens
 - The strats will make liberal and sometimes gratuitous use of window-trick, cactusing, and one-frame stutters, and no attempt is made to make them human-friendly
-- It is precise up to a 0.2 range of v-aligns, but cannot guarantee finding strats for jumps more precise than that
+- Two states that share a quantised key can still have different outcomes near half-pixel boundaries. Even the finer retry can miss a valid jump.
 - The targeted fangame engine is Yuuutu.
 - The mapsize is fixed at 801X609.
-- The default search closes a state when it is first discovered and deduplicates on a quantised key, so it is not guaranteed to return the shortest path; use 'Optimal mode' when that matters
+- The default search closes a state when it is first discovered. Quantisation can prevent it from finding a shortest path.
 
 ## How it works
 An A* search is performed over the state transition graph, starting from the start node and ending at the goal node, using the distance from the goal as a heuristic.
 This distance weights vertical movement less than horizontal movement because jumping/falling is faster than walking.
-'Optimal mode' reuses that solution as a frame bound and then runs a layered breadth first sweep, which is exhaustive inside the bound and therefore returns the true optimum.
+'Optimal mode' reuses that solution as a frame bound and then runs a layered breadth first sweep, which seeks a shortest route within the retained state space.
 

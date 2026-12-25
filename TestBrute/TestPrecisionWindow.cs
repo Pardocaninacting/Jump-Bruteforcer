@@ -112,8 +112,75 @@ public class TestPrecisionWindow
         Assert.Equal(macro, search.Macro);
         Assert.True(window.InspectButton.IsEnabled);
 
+        await VerifyPrecisionOptions(window);
         await VerifySmallViewport(window);
     });
+
+    private static async Task VerifyPrecisionOptions(MainWindow window)
+    {
+        Assert.Equal("Float32 (Y, VY)", window.FloatPhysics.Content);
+        window.FloatPhysics.IsChecked = true;
+        window.PrecisionRetry.IsChecked = true;
+        window.UpdateLayout();
+        Assert.Empty(((Search)window.DataContext).Macro);
+        Assert.True(window.LaunchAssist.IsVisible);
+        window.Optimal.IsChecked = true;
+        Assert.False(window.PrecisionRetry.IsEnabled);
+        Assert.False(window.LaunchAssist.IsEnabled);
+        window.Optimal.IsChecked = false;
+        window.Alternatives.IsChecked = true;
+        Assert.False(window.LaunchAssist.IsEnabled);
+        window.Alternatives.IsChecked = false;
+        Assert.True(window.LaunchAssist.IsEnabled);
+        string maps = Path.GetDirectoryName(MapPath)!;
+        Call(window, "ShowMap", Parser.Parse(File.ReadAllText(Path.Combine(maps, "needle_extremity_2_6.jmap"))), "n6.jmap");
+        var model = (Search)window.DataContext;
+        (model.StartX, model.StartY, model.GoalX, model.GoalY) = (434, 407.4, 509, 407);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        model = (Search)window.DataContext;
+        Assert.True(model.Retried);
+        Assert.Contains("0.02", window.Status.Text);
+        Capture(window, "precision-retry");
+        var track = new FrameTrack(Assert.Single(model.Candidates));
+        var inspector = new FrameInspector(new[] { track }, 0, "n6.jmap", window.ImageJMap.Source);
+        inspector.Show();
+        Assert.Equal("Y · float32", inspector.Format.Text);
+        Assert.Contains("407.399993896484375", inspector.YValue.Text);
+        inspector.Close();
+
+        // Locally supplied research maps are not part of the repository.
+        string local = Path.Combine(maps, "high_precision", "0.jmap");
+        if (File.Exists(local))
+        {
+            Call(window, "ShowMap", Parser.Parse(File.ReadAllText(local)), "0.jmap");
+            model.StartY = 343.489990234375;
+            Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+            model = (Search)window.DataContext;
+            Assert.Equal(47, Assert.Single(model.Candidates).Frames);
+            Assert.False(model.Retried);
+            model.StartY = 343;
+            window.LaunchAssist.IsChecked = true;
+            Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+            model = (Search)window.DataContext;
+            Assert.Equal(82, Assert.Single(model.Candidates).Frames);
+            Assert.Equal(343, model.PlayerPath[0].Y);
+            Assert.Equal(343.489990234375, model.LaunchY);
+            Assert.Equal(35, model.LaunchFrames);
+            Assert.Equal(model.LaunchY, model.PlayerPath[35].Y);
+            Capture(window, "precision-launch");
+            foreach (var (y, frames) in new[] { (343.489959716796875, 75), (343.490020751953125, 85), (343.4, 80) })
+            {
+                model.StartY = y;
+                Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+                model = (Search)window.DataContext;
+                Assert.Equal(frames, Assert.Single(model.Candidates).Frames);
+                Assert.Equal(343.489990234375, model.LaunchY);
+            }
+        }
+        window.LaunchAssist.IsChecked = false;
+        window.FloatPhysics.IsChecked = false;
+        window.PrecisionRetry.IsChecked = false;
+    }
 
     private static async Task VerifySmallViewport(MainWindow window)
     {

@@ -116,7 +116,7 @@
                                     <EllipseGeometry x:Name="StartCircle" RadiusX="6" RadiusY="6">
                                         <EllipseGeometry.Center>
                                             <MultiBinding Converter="{StaticResource PointConverter}">
-                                                <Binding Path="StartX"/><Binding Path="StartY"/>
+                                                <Binding Path="StartX"/><Binding Path="EffectiveStartY"/>
                                             </MultiBinding>
                                         </EllipseGeometry.Center>
                                     </EllipseGeometry>
@@ -147,7 +147,7 @@
 
             <Border Grid.Column="1" BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0">
                 <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="655">
+                    <Grid Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="688">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                         <Border Style="{StaticResource Section}">
                             <StackPanel>
@@ -181,12 +181,34 @@
                         <Border Grid.Row="1" Style="{StaticResource Section}" Padding="20,12,20,16">
                             <StackPanel>
                                 <TextBlock Text="Search options" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
-                                <CheckBox x:Name="Optimal" Content="Optimal mode" IsChecked="{Binding UseLayeredBfs}" Click="Optimal_Click"
-                                          ToolTip="Check for a shortest route with a layered search after A*."/>
+                                <DockPanel>
+                                    <CheckBox x:Name="FloatPhysics" Content="Float32 (Y, VY)" Width="170" IsChecked="{Binding UseFloat32}"
+                                              ToolTip="Round Y and vertical speed to single precision at start and during movement. Engine rules stay unchanged. Leave off for double precision."/>
+                                    <CheckBox x:Name="LaunchAssist" Content="Align launch Y · β" IsChecked="{Binding AlignLaunch}"
+                                              IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"
+                                              ToolTip="Experimental. Requires float32 A*, one route and zero initial speed. Scan straight jumps from this column, align to a unique height and replay from the original start."/>
+                                </DockPanel>
+                                <CheckBox x:Name="PrecisionRetry" Content="Retry at 0.02 · 1M states" IsChecked="{Binding RetryPrecision}"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="A* only. On exhaustion, retry with finer Y and speed keys. All primary A* passes share one million states, including a launch attempt.">
+                                    <CheckBox.Style>
+                                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=Optimal}" Value="True">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </CheckBox.Style>
+                                </CheckBox>
+                                <DockPanel>
+                                    <CheckBox x:Name="Optimal" Content="Optimal mode" IsChecked="{Binding UseLayeredBfs}" Width="170"
+                                              ToolTip="Check for a shortest route with a layered search after A*."/>
+                                    <CheckBox Content="Disable cactus" IsChecked="{Binding DisableCactus}"
+                                              ToolTip="Allow at most one jump release per press."/>
+                                </DockPanel>
                                 <CheckBox Content="Prefer concise notation" IsChecked="{Binding PreferConcise}"
                                           ToolTip="Remove redundant direction inputs. In Optimal mode, also prefer fewer changes at the same frame count."/>
-                                <CheckBox Content="Disable cactus" IsChecked="{Binding DisableCactus}"
-                                          ToolTip="Allow at most one jump release per press."/>
                                 <DockPanel>
                                     <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" Width="170"
                                               ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>
@@ -203,7 +225,7 @@
                                         <ComboBoxItem Content="Fastest"/><ComboBoxItem Content="Balanced"/><ComboBoxItem Content="Needed only"/>
                                     </ComboBox>
                                 </DockPanel>
-                                <CheckBox Content="Collect alternative routes" IsChecked="{Binding CollectEqualSolutions}"
+                                <CheckBox x:Name="Alternatives" Content="Collect alternative routes" IsChecked="{Binding CollectEqualSolutions}"
                                           ToolTip="Collect routes with different jump patterns and show their frame costs."/>
                                 <Button x:Name="RunButton" Style="{StaticResource Primary}" Margin="0,12,0,0" IsEnabled="False"
                                         Click="ButtonStartSearch_Click" Content="Start search"/>

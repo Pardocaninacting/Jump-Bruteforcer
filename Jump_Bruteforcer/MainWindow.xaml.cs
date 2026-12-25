@@ -66,13 +66,9 @@ public partial class MainWindow : Window
         if (e.PropertyName is nameof(Search.StartX) or nameof(Search.StartY) or nameof(Search.GoalX)
             or nameof(Search.GoalY) or nameof(Search.StartingVSpeed) or nameof(Search.DisableCactus)
             or nameof(Search.AllowNudge) or nameof(Search.NudgePenalty) or nameof(Search.PreferConcise)
-            or nameof(Search.CandidateCount))
+            or nameof(Search.CandidateCount) or nameof(Search.UseLayeredBfs)
+            or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision))
             ClearResult();
-    }
-
-    private void Optimal_Click(object sender, RoutedEventArgs e)
-    {
-        if (hasResults) ClearResult();
     }
 
     private void ClearResult()
@@ -121,13 +117,13 @@ public partial class MainWindow : Window
     private bool ValidStart() =>
         !Validation.GetHasError(StartXField) && !Validation.GetHasError(StartYField)
         && (uint)search.StartX < Map.WIDTH && search.StartY >= 0 && search.StartY < Map.HEIGHT
-        && Math.Round(search.StartY) < Map.HEIGHT;
+        && Math.Round(search.EffectiveStartY) < Map.HEIGHT;
 
     private async void ButtonStartSearch_Click(object sender, RoutedEventArgs e)
     {
         if (busy || ImageJMap.Source == null) return;
         if (!ValidStart() || Validation.GetHasError(GoalXField) || Validation.GetHasError(GoalYField)
-            || Validation.GetHasError(SpeedField) || !double.IsFinite(search.StartingVSpeed))
+            || Validation.GetHasError(SpeedField) || !double.IsFinite(search.Physics.Store(search.StartingVSpeed)))
         {
             SetStatus("Check the coordinates and initial speed. X ranges from 0 to 800 and Y from 0 to 608.", "ErrorColor");
             return;
@@ -198,16 +194,22 @@ public partial class MainWindow : Window
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
         SolutionText.ScrollToHome();
+        string mode = search.UseFloat32 ? " · float32" : "";
+        if (search.Retried) mode += " · 0.02 retry";
+        if (search.LaunchY is double height)
+            mode += $" · aligned at F{search.LaunchFrames} · Y {CoordinateText.Exact(height)}";
         if (search.Candidates.Count == 0)
         {
-            SetStatus("No route found. Check the endpoints or adjust the search options.", "ErrorColor");
+            string reason = search.BudgetReached ? "State limit reached · search incomplete"
+                : search.Retried ? "Both A* passes exhausted" : "No route found. Check the endpoints or adjust the search options.";
+            SetStatus(reason + mode, "ErrorColor");
             return false;
         }
         RoutePicker.Visibility = search.Candidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         InspectButton.IsEnabled = true;
         CopyMacroButton.IsEnabled = search.Macro.Length > 0;
         Inspector.ScrollToBottom();
-        SetStatus(search.Candidates.Count == 1 ? "Route found" : $"{search.Candidates.Count} routes found", "GoalColor");
+        SetStatus((search.Candidates.Count == 1 ? "Route found" : $"{search.Candidates.Count} routes found") + mode, "GoalColor");
         return true;
     }
 
@@ -403,7 +405,7 @@ public partial class MainWindow : Window
     {
         var snap = button == MouseButton.Right
             ? MapSnap.Goal(search.CollisionMap, raw, SnapGoal.IsChecked == true)
-            : MapSnap.Start(search.CollisionMap, raw, SnapToFree.IsChecked == true);
+            : MapSnap.Start(search.CollisionMap, raw, SnapToFree.IsChecked == true, search.Physics);
         return new(button, raw, snap);
     }
 
@@ -584,7 +586,7 @@ public partial class MainWindow : Window
         ClickLegend.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
         if (!visible || hit is not MapPick raw) return;
 
-        var pick = selection?.Pick ?? raw;
+        var pick = selection?.Pick ?? new MapPick(raw.X, search.Physics.Store(raw.StartY));
         bool goal = selection?.Button == MouseButton.Right;
         bool invalid = selection?.Invalid ?? !pick.ValidStart;
         var kind = CollisionAt(pick.X, goal ? pick.GoalRow : pick.StartRow);
@@ -609,7 +611,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            StartRowLabel.Text = $"Start {raw.StartRow} · {(raw.ValidStart ? KindName(kind) : "Outside")}";
+            StartRowLabel.Text = $"Start {pick.StartRow} · {(pick.ValidStart ? KindName(kind) : "Outside")}";
             GoalRowLabel.Text = $"Goal {raw.GoalRow} · {KindName(CollisionAt(raw.X, raw.GoalRow))}";
             GoalRowLabel.Foreground = (Brush)FindResource("GoalColor");
         }
