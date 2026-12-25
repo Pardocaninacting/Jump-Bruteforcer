@@ -116,8 +116,28 @@ public class TestPrecisionWindow
         VerifyNudgeCost(window);
         await VerifyPrecisionOptions(window);
         await VerifyAppleTiming(window);
+        await VerifySimpleRoute(window);
         await VerifySmallViewport(window);
     });
+
+    private static async Task VerifySimpleRoute(MainWindow window)
+    {
+        var map = Parser.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(MapPath)!, "45.jmap")));
+        Call(window, "ShowMap", map, "45.jmap");
+        var model = (Search)window.DataContext;
+        (model.StartX, model.StartY, model.GoalX, model.GoalY) = (401, 407, 434, 263);
+        model.DisableCactus = true;
+        Assert.True(window.Simplify.IsChecked);
+        Assert.False(window.Optimal.IsChecked);
+        Assert.False(window.Alternatives.IsChecked);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        model = (Search)window.DataContext;
+        Assert.Equal(43, Assert.Single(model.Candidates).Frames);
+        Assert.Contains("43R", window.SolutionText.Text);
+        Assert.Equal(Visibility.Collapsed, window.RoutePicker.Visibility);
+        Capture(window, "simple-45");
+        model.DisableCactus = false;
+    }
 
     private static async Task VerifyAppleTiming(MainWindow window)
     {
@@ -267,17 +287,25 @@ public class TestPrecisionWindow
 
         launch.IsChecked = true;
         window.Optimal.IsChecked = true;
-        CheckLaunch(false, "Optimal mode");
+        CheckLaunch(false, "Minimize frames");
+        Assert.True(window.Simplify.IsChecked);
+        window.Simplify.IsChecked = false;
+        Assert.False(search.PreferConcise);
+        Assert.True(search.UseLayeredBfs);
         Assert.False(retry.IsEnabled);
         Assert.False(retry.IsChecked);
         Assert.False(search.RetryPrecision);
-        Assert.Contains("Optimal mode", Assert.IsType<string>(retry.ToolTip));
+        Assert.Contains("Minimize frames", Assert.IsType<string>(retry.ToolTip));
         window.UpdateLayout();
         Capture(window, "precision-options-optimal");
         window.FloatPhysics.IsChecked = false;
         CheckLaunch(false, "Float32");
-        CheckLaunch(false, "Optimal mode");
+        CheckLaunch(false, "Minimize frames");
         window.Optimal.IsChecked = false;
+        Assert.False(window.Simplify.IsChecked);
+        window.Simplify.IsChecked = true;
+        Assert.True(search.PreferConcise);
+        Assert.False(search.UseLayeredBfs);
         Assert.True(retry.IsEnabled);
         Assert.False(retry.IsChecked);
         window.FloatPhysics.IsChecked = true;
@@ -299,7 +327,7 @@ public class TestPrecisionWindow
             Assert.Contains("Allow A/D", Assert.IsType<string>(cost.ToolTip));
             window.Optimal.IsChecked = true;
             Assert.Contains("Allow A/D", Assert.IsType<string>(cost.ToolTip));
-            Assert.Contains("Optimal mode", Assert.IsType<string>(cost.ToolTip));
+            Assert.Contains("Minimize frames", Assert.IsType<string>(cost.ToolTip));
             window.Nudge.IsChecked = true;
             Assert.False(cost.IsEnabled);
             Assert.DoesNotContain("Allow A/D", Assert.IsType<string>(cost.ToolTip));

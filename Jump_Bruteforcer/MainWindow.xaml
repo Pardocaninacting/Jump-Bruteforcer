@@ -196,13 +196,13 @@
                                 <CheckBox x:Name="PrecisionRetry" Content="Retry at 0.02 · 1M states" IsChecked="{Binding RetryPrecision}"
                                           IsEnabled="{Binding CanRetryPrecision}" ToolTipService.ShowOnDisabled="True"/>
                                 <DockPanel>
-                                    <CheckBox x:Name="Optimal" Content="Optimal mode" IsChecked="{Binding UseLayeredBfs}" Width="170"
-                                              ToolTip="Check for a shortest route with a layered search after A*."/>
-                                    <CheckBox Content="Disable cactus" IsChecked="{Binding DisableCactus}"
-                                              ToolTip="Allow at most one jump release per press."/>
+                                    <CheckBox x:Name="Optimal" Content="Minimize frames" IsChecked="{Binding UseLayeredBfs}" Width="170"
+                                              ToolTip="Run an extra layered search after A* to look for a shorter route. This can take longer."/>
+                                    <CheckBox x:Name="Simplify" Content="Simplify inputs" IsChecked="{Binding PreferConcise}"
+                                              ToolTip="Reduce direction changes and redundant jump inputs at the same frame count. Works with a single route."/>
                                 </DockPanel>
-                                <CheckBox Content="Prefer concise notation" IsChecked="{Binding PreferConcise}"
-                                          ToolTip="Remove redundant direction inputs. In Optimal mode, also prefer fewer changes at the same frame count."/>
+                                <CheckBox Content="Disable cactus" IsChecked="{Binding DisableCactus}"
+                                          ToolTip="Allow at most one jump release per press."/>
                                 <DockPanel>
                                     <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" Width="170"
                                               ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>

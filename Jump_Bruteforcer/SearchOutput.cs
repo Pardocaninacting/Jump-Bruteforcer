@@ -7,43 +7,33 @@ namespace Jump_Bruteforcer
 {
     internal static class SearchOutput
     {
-        /// <summary>
-        /// For a given PlayerNode, returns the inputs to get there and the path taken through the game space
-        /// For a given PlayerNode, writes to a file the states of all nodes on the path through the game space ending at the current node
-        /// </summary>
-        /// <returns>a tuple containing the list of inputs and a PointCollection representing the path</returns>
-        public static (List<Input> Inputs, PointCollection Points) GetPath(PlayerNode root, int endNode, PathLinkStore pathLinks, CollisionMap collisionMap)
+        public static List<Input> GetInputs(int endNode, PathLinkStore pathLinks)
         {
-            List<Input> inputs = new List<Input>();
-            List<Point> points = new List<Point>();
-            List<PlayerNode> path = new List<PlayerNode>();
-            int currentNodeIndex = endNode;
-            Input currentInput;
-
-
-            while (currentNodeIndex != 0)
+            List<Input> inputs = new();
+            while (endNode != 0)
             {
-                PathLink link = pathLinks[currentNodeIndex];
-                currentInput = link.Input;
-                inputs.Add(currentInput);
-                currentNodeIndex = link.ParentIndex;
+                PathLink link = pathLinks[endNode];
+                inputs.Add(link.Input);
+                endNode = link.ParentIndex;
             }
             inputs.Reverse();
-            PlayerNode curr = root;
-            points.Add(new Point(curr.State.X, curr.State.Y));
-            path.Add(curr);
+            return inputs;
+        }
+
+        // Write only the final selected inputs, after simplification and ranking.
+        public static void WriteStates(PlayerNode root, IReadOnlyList<Input> inputs, CollisionMap collisionMap)
+        {
+            var states = new StringBuilder(root.ToString());
+            var curr = root;
             foreach (Input input in inputs)
             {
-                curr = curr.NewState(input, collisionMap);
-                points.Add(new Point(curr.State.X, curr.State.Y));
-                path.Add(curr);
+                curr = curr.NewState(input, collisionMap)!;
+                states.Append('\n').Append(curr);
             }
-            string states = string.Join<PlayerNode>("\n", path.ToArray());
             string outputPath = Environment.GetEnvironmentVariable("JUMP_STATE_OUTPUT_DIRECTORY")
                 ?? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump Bruteforcer macros");
             Directory.CreateDirectory(outputPath);
-            File.WriteAllText(Path.Join(outputPath, $"states.txt"), states);
-            return (inputs, new PointCollection(points));
+            File.WriteAllText(Path.Join(outputPath, $"states.txt"), states.ToString());
         }
 
         /// <summary>

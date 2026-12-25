@@ -264,9 +264,7 @@ namespace Jump_Bruteforcer
         /// </summary>
         public int NudgePenalty { get { return nudgePenalty; } set { nudgePenalty = Math.Max(0, value); OnPropertyChanged(); } }
         /// <summary>
-        /// When set, Optimal mode returns the shortest solution written in the fewest input changes
-        /// rather than whichever shortest solution it finds first. It never costs frames, and the
-        /// notation is easier to read and to play back by hand.
+        /// Simplify the inputs of a single A* or layered route at its existing frame count.
         /// </summary>
         public bool PreferConcise { get { return preferConcise; } set { preferConcise = value; OnPropertyChanged(); } }
         /// <summary>
@@ -468,7 +466,7 @@ namespace Jump_Bruteforcer
             SearchResult result;
             try
             {
-                result = UseLayeredBfs ? RunLayered() : RunPrimary();
+                result = UseLayeredBfs ? RunLayered(true) : RunPrimary();
             }
             finally
             {
@@ -476,6 +474,7 @@ namespace Jump_Bruteforcer
                 PlayerNode.RerollSeed = 0;
             }
             CollectCandidates(result);
+            if (result.Success) SearchOutput.WriteStates(Root(), Candidates[0].Inputs, CollisionMap);
             return result.Success ? new SearchResult(Strat, Macro, true, result.Visited) : result;
         }
 
@@ -591,18 +590,18 @@ namespace Jump_Bruteforcer
                     {
                         sweepBound = (uint)(path.Count + MaxVariantFrames);
                     }
-                    string sweepFingerprint = Fingerprint(path);
-                    if (!seen.Add(sweepFingerprint))
+                    var refined = SimplifyInputs(path);
+                    string sweepFingerprint = Fingerprint(refined);
+                    if (seen.Add(sweepFingerprint))
                     {
-                        continue;
+                        gathered.Add(new SolutionCandidate(gathered.Count + 1, refined.Count, InputChanges(refined),
+                            refined.Count - frames, SearchOutput.GetMacro(refined), Strategy(refined),
+                            SearchOutput.GetPathPoints(Root(), refined, CollisionMap),
+                            sweepFingerprint, SearchOutput.GetVerticalInputString(refined, true)) { Inputs = refined.ToImmutableArray() });
                     }
-                    gathered.Add(new SolutionCandidate(gathered.Count + 1, path.Count, InputChanges(path),
-                        path.Count - frames, SearchOutput.GetMacro(path), Strategy(path),
-                        SearchOutput.GetPathPoints(Root(), path, CollisionMap),
-                        sweepFingerprint, SearchOutput.GetVerticalInputString(path, true)) { Inputs = path.ToImmutableArray() });
 
-                    // Same branching as the pass above: the last jump goes on last so the stack pops it
-                    // first and the family that grows a pause is still walked all the way down.
+                    // Branch on the original jump times even when simplification
+                    // removed a hop or two spellings converged on the same path.
                     var sweepJumps = new List<int>();
                     for (int i = 0; i < path.Count && sweepJumps.Count < 2; i++)
                     {
@@ -632,7 +631,9 @@ namespace Jump_Bruteforcer
             AddTimingVariants(gathered, primaryInputs, seen);
             extra.Stop();
 
-            // One entry per vertical structure, the fewest changes of that structure, best first.
+            // Use the same tie-breaker for the primary route and collected alternatives.
+            InputSimplifier.Effort Rank(SolutionCandidate candidate) => PreferConcise
+                ? candidate.Effort : new(0, 0, candidate.Runs, 0);
             var groups = new Dictionary<string, SolutionCandidate>();
             foreach (SolutionCandidate candidate in gathered)
             {
@@ -641,7 +642,7 @@ namespace Jump_Bruteforcer
                 if (groups.TryGetValue(candidate.Structure, out SolutionCandidate? kept))
                 {
                     kept.Variants++;
-                    if (candidate.Runs < kept.Runs)
+                    if (Rank(candidate).CompareTo(Rank(kept)) < 0)
                     {
                         groups[candidate.Structure] = candidate;
                         candidate.Variants = kept.Variants;
@@ -656,7 +657,7 @@ namespace Jump_Bruteforcer
             // cost of each entry is measured against the shortest one that was actually found.
             if (groups.Count == 0) throw new InvalidOperationException("No replay reached the requested goal or a warp.");
             int shortest = groups.Values.Min(c => c.Frames);
-            foreach (SolutionCandidate candidate in groups.Values.OrderBy(c => c.Frames).ThenBy(c => c.Runs))
+            foreach (SolutionCandidate candidate in groups.Values.OrderBy(c => c.Frames).ThenBy(Rank))
             {
                 string strategy = candidate.Strat;
                 uint valid = 0;
@@ -765,43 +766,20 @@ namespace Jump_Bruteforcer
             return CollisionMap.ReachesGoal(current.X, current.RoundedY, goal);
         }
 
-        /// <summary>
-        /// Drops direction input the screen does not need, without touching the frame count: the
-        /// whole solution first, which is the degenerate case of falling through open air, then one
-        /// run at a time. A candidate is only taken when the screen is still finished with strictly
-        /// fewer runs, so this can never make a solution worse.
-        /// </summary>
-        private List<Input> SimplifyDirections(List<Input> inputs)
+        private List<Input> SimplifyInputs(List<Input> inputs, int prefix = 0)
         {
-            var best = new List<Input>(inputs);
-            var stripped = best.Select(i => i & ~(Input.Left | Input.Right)).ToList();
-            if (InputChanges(stripped) < InputChanges(best) && ReachesGoal(stripped))
-            {
-                best = stripped;
-            }
-            bool improved = true;
-            while (improved)
-            {
-                improved = false;
-                int start = 0;
-                for (int i = 1; i <= best.Count; i++)
-                {
-                    if (i != best.Count && best[i] == best[start]) continue;
-                    var candidate = new List<Input>(best);
-                    for (int frame = start; frame < i; frame++)
-                    {
-                        candidate[frame] &= ~(Input.Left | Input.Right);
-                    }
-                    if (InputChanges(candidate) < InputChanges(best) && ReachesGoal(candidate))
-                    {
-                        best = candidate;
-                        improved = true;
-                        break;
-                    }
-                    start = i;
-                }
-            }
-            return best;
+            if (!PreferConcise) return inputs;
+            var simplified = InputSimplifier.Simplify(inputs, Root().State, CollisionMap, goal, Physics,
+                prefix, Monitor?.Cancellation ?? default);
+            return simplified != inputs && ReachesGoal(simplified) ? simplified : inputs;
+        }
+
+        private void SetSolution(PlayerNode root, List<Input> inputs)
+        {
+            lastInputs = inputs;
+            PlayerPath = SearchOutput.GetPathPoints(root, inputs, CollisionMap);
+            Macro = SearchOutput.GetMacro(inputs);
+            Strat = Strategy(inputs);
         }
         private static string Strategy(List<Input> inputs) =>
             $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\n" +
@@ -854,7 +832,12 @@ namespace Jump_Bruteforcer
         /// Layered grouped BFS. Optimal, and it shares one vertical simulation between every state
         /// that has the same exact vertical state, which is where most of the speedup comes from.
         /// </summary>
-        public SearchResult RunLayered() => RunLayered(true);
+        public SearchResult RunLayered()
+        {
+            var result = RunLayered(true);
+            if (result.Success) SearchOutput.WriteStates(Root(), lastInputs, CollisionMap);
+            return result;
+        }
 
         private SearchResult RunLayered(bool draw)
         {
@@ -878,29 +861,30 @@ namespace Jump_Bruteforcer
             FloodFill();
             FloodFillElapsed = Stopwatch.GetElapsedTime(startTime);
             var layeredStart = Stopwatch.GetTimestamp();
-            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise, Physics, InitialTick) { Monitor = Monitor };
-            List<Input>? inputs;
+            var layered = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, PreferConcise, Physics, InitialTick)
+                { Monitor = Monitor, Exclusions = exclusions };
+            List<Input>? inputs, referenceInputs = null;
             if (LayeredUsesAStarBound)
             {
                 if (draw) Monitor?.Begin("A* · finding frame limit");
                 SearchResult reference = RunNodeSearch(false);
-                List<Input> referenceInputs = lastInputs;
+                referenceInputs = lastInputs;
                 uint bound = reference.Success ? (uint)ParseFrames(Strat) : uint.MaxValue;
-                if (draw) Monitor?.Begin("Optimal · layered search");
+                if (draw) Monitor?.Begin("Minimize frames · layered search");
                 inputs = bound == uint.MaxValue ? null : layered.RunWithBound(bound);
-                // The sweep carries a per state minimum of the input changes, but its
-                // deduplication only keeps the first arrival, so it can come out more verbose than
-                // the A* it was bounded by. Same frame count, so take whichever reads shorter.
-                if (inputs != null && PreferConcise && referenceInputs.Count == inputs.Count
-                    && InputChanges(referenceInputs) < InputChanges(inputs))
-                {
-                    inputs = referenceInputs;
-                }
             }
             else
             {
-                if (draw) Monitor?.Begin("Optimal · beam and layered search");
+                if (draw) Monitor?.Begin("Minimize frames · beam and layered search");
                 inputs = layered.Run(Math.Max(1, BeamWidth));
+            }
+            if (inputs != null && PreferConcise)
+            {
+                // A* already refined its bound. Refine the sweep too before comparing them.
+                inputs = SimplifyInputs(inputs);
+                if (referenceInputs?.Count == inputs.Count &&
+                    InputSimplifier.Measure(referenceInputs).CompareTo(InputSimplifier.Measure(inputs)) < 0)
+                    inputs = referenceInputs;
             }
             LayeredElapsed = Stopwatch.GetElapsedTime(layeredStart);
             SearchElapsed = LayeredElapsed;
@@ -922,18 +906,7 @@ namespace Jump_Bruteforcer
                 return new SearchResult(Strat, "", false, layered.VisitedStates);
             }
 
-            // Direction input the screen does not need only pads the notation, so it is dropped
-            // before anything is derived from the inputs: the drawn path, the exported macro and the
-            // candidate list all have to describe the solution that is actually shown.
-            if (PreferConcise)
-            {
-                inputs = SimplifyDirections(inputs);
-            }
-            PointCollection points = SearchOutput.GetPathPoints(root, inputs, CollisionMap);
-            PlayerPath = points;
-            lastInputs = inputs;
-            Macro = SearchOutput.GetMacro(inputs);
-            Strat = $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\nHorizontal inputs:\n{SearchOutput.GetHorizontalInputString(inputs)}\n\nInputs per frame:\n{SearchOutput.GetInputString(inputs)}";
+            SetSolution(root, inputs);
             return new SearchResult(Strat, Macro, true, layered.VisitedStates);
         }
 
@@ -1085,20 +1058,11 @@ namespace Jump_Bruteforcer
                     State vState = v.State;
                     if (CollisionMap.ReachesGoal(v.X, v.RoundedY, goal))
                     {
+                        List<Input> inputs = SearchOutput.GetInputs(v.NodeIndex, pathLinks);
+                        inputs = SimplifyInputs(inputs, launch?.Prefix.Count ?? 0);
                         SearchElapsed = Stopwatch.GetElapsedTime(searchStartTime);
-                        (List<Input> inputs, PointCollection _) = SearchOutput.GetPath(root, v.NodeIndex, pathLinks, CollisionMap);
                         TimeTaken = Stopwatch.GetElapsedTime(startTime).ToString(@"dd\:hh\:mm\:ss\.ff");
-                        // Direction input the screen does not need only pads the notation, so it is
-                        // dropped before the path is drawn or the macro is written.
-                        if (PreferConcise)
-                        {
-                            inputs = SimplifyDirections(inputs);
-                        }
-                        PointCollection points = SearchOutput.GetPathPoints(root, inputs, CollisionMap);
-                        lastInputs = inputs;
-                        Macro = SearchOutput.GetMacro(inputs);
-                        Strat = $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\nHorizontal inputs:\n{SearchOutput.GetHorizontalInputString(inputs)}\n\nInputs per frame:\n{SearchOutput.GetInputString(inputs)}";
-                        PlayerPath = points;
+                        SetSolution(root, inputs);
 
                         if (draw)
                         {

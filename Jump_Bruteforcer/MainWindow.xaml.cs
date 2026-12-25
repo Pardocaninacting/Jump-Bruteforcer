@@ -86,7 +86,7 @@ public partial class MainWindow : Window
             return missing.Length == 0 ? description : missing;
         }
 
-        string? exitOptimalMode = search.UseLayeredBfs ? "Turn off Optimal mode." : null;
+        string? exitOptimalMode = search.UseLayeredBfs ? "Turn off Minimize frames." : null;
         LaunchAssist.ToolTip = Hint(
             "Scan straight jumps from this column for a unique launch height.\nInclude the alignment in the route from your original start.",
             search.UseFloat32 ? null : "Turn on Float32 (Y, VY).",
