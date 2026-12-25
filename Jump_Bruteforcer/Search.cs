@@ -1,4 +1,5 @@
 using Priority_Queue;
+using Jump_Bruteforcer.Precision;
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Text;
@@ -61,7 +62,15 @@ namespace Jump_Bruteforcer
         private (int x, double y) start;
         private (int x, int y) goal;
         private string _strat = "";
-        private bool useFloat32, retryPrecision;
+        private bool useFloat32, retryPrecision, alignLaunch, useLayeredBfs;
+        public bool CanAlignLaunch => UseFloat32 && !UseLayeredBfs && CandidateCount == 1 && StartingVSpeed == 0;
+        public bool AlignLaunch
+        {
+            get => alignLaunch;
+            set { alignLaunch = value; OnPropertyChanged(); }
+        }
+        public double? LaunchY { get; private set; }
+        public int LaunchFrames { get; private set; }
         public bool UseFloat32
         {
             get => useFloat32;
@@ -71,6 +80,7 @@ namespace Jump_Bruteforcer
                 useFloat32 = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(EffectiveStartY));
+                OnPropertyChanged(nameof(CanAlignLaunch));
             }
         }
         public PhysicsMode Physics => UseFloat32 ? PhysicsMode.Float32 : PhysicsMode.Double;
@@ -146,13 +156,17 @@ namespace Jump_Bruteforcer
         public string Strat { get { return _strat; } set { _strat = value; OnPropertyChanged(); } }
         public String NodesVisited { get { return nodesVisited; } set { nodesVisited = value; OnPropertyChanged(); } }
         public CollisionMap CollisionMap { get { return _collisionMap; } set { _collisionMap = value; } }
-        public double StartingVSpeed { get { return startingVSpeed; } set { startingVSpeed = value; OnPropertyChanged(); } }
+        public double StartingVSpeed { get { return startingVSpeed; } set { startingVSpeed = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanAlignLaunch)); } }
         /// <summary>Weight applied to the heuristic. 1 keeps the search optimal, higher values make it greedy.</summary>
         public int HeuristicWeight { get; set; } = 1;
         /// <summary>Run the layered grouped BFS instead of the node based A*.</summary>
         /// <summary>Collect the per pixel state counts used by the heat map (costs one random write per state).</summary>
         public static bool CollectHeatMap = true;
-        public bool UseLayeredBfs { get; set; } = false;
+        public bool UseLayeredBfs
+        {
+            get => useLayeredBfs;
+            set { useLayeredBfs = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanAlignLaunch)); }
+        }
         /// <summary>Use the admissible lower bound instead of the historical flood fill heuristic.</summary>
         public bool UseAdmissibleHeuristic { get; set; } = false;
         /// <summary>Add the vertical pattern database to the heuristic.</summary>
@@ -204,7 +218,7 @@ namespace Jump_Bruteforcer
         /// more reruns it with a shuffled successor order and keeps the routes that visit different
         /// positions, so the user can pick the one that is easiest to play.
         /// </summary>
-        public int CandidateCount { get { return candidateCount; } set { candidateCount = Math.Clamp(value, 1, 64); OnPropertyChanged(); } }
+        public int CandidateCount { get { return candidateCount; } set { candidateCount = Math.Clamp(value, 1, 64); OnPropertyChanged(); OnPropertyChanged(nameof(CanAlignLaunch)); } }
         /// <summary>The UI switch: collect several equally short solutions instead of one.</summary>
         public bool CollectEqualSolutions
         {
@@ -368,6 +382,8 @@ namespace Jump_Bruteforcer
         internal SearchResult RunAStar(int seed)
         {
             Retried = BudgetReached = false;
+            LaunchY = null;
+            LaunchFrames = 0;
             FirstPassVisited = 0;
             Macro = "";
             PlayerPath = new();
@@ -836,11 +852,13 @@ namespace Jump_Bruteforcer
             int limit = RetryPrecision ? PrecisionBudget : int.MaxValue;
             int total = 0;
             TimeSpan elapsed = TimeSpan.Zero;
-            SearchResult Pass(bool fine = false)
+            SearchResult Pass(bool fine = false, LaunchPlan? launch = null)
             {
                 Monitor?.Cancellation.ThrowIfCancellationRequested();
                 int remaining = limit - total;
-                var result = RunNodeSearch(fine: fine, limit: remaining, previous: total);
+                // A failed experimental proposal must not allow an unbounded speculative search.
+                if (launch != null) remaining = Math.Min(remaining, 1_000_000);
+                var result = RunNodeSearch(fine: fine, limit: remaining, previous: total, launch: launch);
                 total += result.Visited;
                 elapsed += SearchElapsed;
                 BudgetReached = !result.Success && total >= limit;
@@ -855,6 +873,26 @@ namespace Jump_Bruteforcer
                 return new SearchResult(Strat, result.Macro, result.Success, total);
             }
 
+            if (AlignLaunch && CanAlignLaunch &&
+                !CollisionMap.ReachesGoal(StartX, Root().State.RoundedY, goal))
+            {
+                Monitor?.Begin("Scanning launch heights");
+                long before = Stopwatch.GetTimestamp();
+                var plan = LaunchAlignment.Find(CollisionMap, Root().State, GoalX, Monitor?.Cancellation ?? default);
+                elapsed += Stopwatch.GetElapsedTime(before);
+                if (plan != null)
+                {
+                    var aligned = Pass(launch: plan);
+                    if (aligned.Success)
+                    {
+                        LaunchY = plan.State.Y;
+                        LaunchFrames = plan.Prefix.Count;
+                        return Finish(aligned);
+                    }
+                    if (BudgetReached) return Finish(aligned);
+                }
+            }
+
             var first = Pass();
             FirstPassVisited = first.Visited;
             if (!RetryPrecision || first.Success || BudgetReached || first.Visited == 0) return Finish(first);
@@ -862,7 +900,8 @@ namespace Jump_Bruteforcer
             return Finish(Pass(fine: true));
         }
 
-        private SearchResult RunNodeSearch(bool draw = true, bool fine = false, int limit = int.MaxValue, int previous = 0)
+        private SearchResult RunNodeSearch(bool draw = true, bool fine = false, int limit = int.MaxValue,
+            int previous = 0, LaunchPlan? launch = null)
         {
             var startTime = Stopwatch.GetTimestamp();
             SearchElapsed = TimeSpan.Zero;
@@ -890,6 +929,7 @@ namespace Jump_Bruteforcer
             bool ignoreFacing = !CollisionMap.HasVines && !PlayerNode.DisableFacingNormalization;
             PlayerNode root = Root();
 
+            var entry = launch?.State ?? root.State;
             root.PathCost = 0;
             int nodesVisited;
 
@@ -897,8 +937,9 @@ namespace Jump_Bruteforcer
             bool admissible = UseAdmissibleHeuristic;
             if (admissible) admissibleTable = AdmissibleDistance.Build(CollisionMap, goal);
             ushort[]? verticalTable = UseVerticalBound ? VerticalBound.Build(CollisionMap, goal.y) : null;
-            uint rootDistance = admissible ? AdmissibleDistance.At(admissibleTable!.Value, root.State.X, root.State.Y) : Distance(root);
-            rootDistance = Combine(rootDistance, verticalTable, root.State);
+            uint rootDistance = admissible ? AdmissibleDistance.At(admissibleTable!.Value, entry.X, entry.Y)
+                : Distance(launch == null ? root : new PlayerNode(entry, Physics));
+            rootDistance = Combine(rootDistance, verticalTable, entry);
             var openSet = new BucketQueue();
             if (CandidateCount > 1 && PlayerNode.RerollSeed != 0)
             {
@@ -906,19 +947,24 @@ namespace Jump_Bruteforcer
                 openSet.Jitter = 2;
                 openSet.SeedJitter(PlayerNode.RerollSeed);
             }
-            openSet.Push(new SearchNode(root.State, root.NodeIndex), 0, rootDistance, heuristicWeight);
 
             var pathLinks = new PathLinkStore();
             // Frame index of every path link, needed to forbid a frame while collecting. Index 0 is
             // the root sentinel.
             List<int>? depths = exclusions == null ? null : new List<int> { 0 };
             pathLinks.ReserveRootSentinel();
+            // Include every prefix input in the ordinary reconstruction chain. Replay,
+            // simplification, state export and frame zero still use the original root.
+            int parent = 0;
+            if (launch != null)
+                foreach (var input in launch.Prefix) parent = pathLinks.Add(parent, input);
+            openSet.Push(new SearchNode(entry, parent), 0, rootDistance, heuristicWeight);
             var visitedStateKeys = new VisitedStateSet(fine);
             var neighborCandidates = new NeighborCandidate[PlayerNode.MaxNeighborCount];
 
             if (rootDistance != uint.MaxValue)
             {
-                if (draw) Monitor?.Begin(fine ? "A* · retry at 0.02" : "A* search", previous);
+                if (draw) Monitor?.Begin(fine ? "A* · retry at 0.02" : launch != null ? "A* · aligned launch" : "A* search", previous);
                 int expanded = 0;
                 bool rootVisited = false;
                 while (openSet.TryPop(out SearchNode v, out uint vCost))

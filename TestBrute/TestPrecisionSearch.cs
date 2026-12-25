@@ -1,5 +1,6 @@
 using Jump_Bruteforcer;
 using Jump_Bruteforcer.UI;
+using Precision = Jump_Bruteforcer.Precision;
 using System.Windows;
 
 namespace TestBrute;
@@ -86,6 +87,17 @@ public class TestPrecisionSearch
         Assert.True(result.BudgetReached);
         Assert.False(result.Retried);
         Assert.Equal("15", result.NodesVisited);
+    }
+
+    [Fact]
+    public void LaunchProbeRejectsAmbiguityAndHonorsCancellation()
+    {
+        var floor = Enumerable.Range(0, Map.WIDTH).ToDictionary(x => (x, 344), _ => CollisionType.Solid);
+        var map = new CollisionMap(floor, null);
+        var start = new PlayerNode(401, 343, 0, physics: PhysicsMode.Float32).State;
+        Assert.Null(Precision.LaunchAlignment.Find(map, start, 560, CancellationToken.None));
+        Assert.Throws<OperationCanceledException>(() =>
+            Precision.LaunchAlignment.Find(map, start, 560, new CancellationToken(true)));
     }
 
     [Fact]
