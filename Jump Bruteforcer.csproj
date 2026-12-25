@@ -8,6 +8,7 @@
     <UseWindowsForms>False</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>images\solver.ico</ApplicationIcon>
+    <Version>4.0.0</Version>
     <UseWPF>True</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <StartupObject>Jump_Bruteforcer.App</StartupObject>

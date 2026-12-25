@@ -1,18 +1,27 @@
 # Jump-Bruteforcer
-A fun tool for automatically TASing Needle screens. It searches for the fastest input sequence to get from a user-chosen starting point to a user-chosen goal point
-and outputs the complete set of inputs, as well as visualizations of the player's trajectory and the parts of the map that were explored. It can also export a macro that can be used with 
-[this fork of gm8emulator with macro support](https://github.com/TheBiob/OpenGMK) to create a TAS.
+
+Find a route through a Needle screen, inspect each frame and export the inputs for a tool-assisted speedrun (TAS). The solver can look for fewer frames or simpler inputs. You can play exported macros with [TheBiob’s OpenGMK fork](https://github.com/TheBiob/OpenGMK).
+
+**[Download the latest Windows x64 release](https://github.com/Pardocaninacting/Jump-Bruteforcer/releases/latest)** · [Frame inspector](#frame-inspector) · [Precise Y alignment](#precise-y-alignment) · [Build and test](#build-and-test)
+
+Install the [Microsoft .NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), extract the entire `win-x64.zip` archive and run **Jump Bruteforcer.exe**. To check the download, compare the result of `Get-FileHash .\Jump-Bruteforcer-v4.0.0-win-x64.zip` in PowerShell with the release’s `.sha256` file.
+
+![The 603-frame route through ex_hades, with start and goal markers, search settings and macro output](docs/images/route.png)
+
+The map shows where the player's center can move. Obstacles are expanded by the player’s 11 × 21 pixel hitbox so the player can be drawn as a point. The green line above follows a route through [ex_hades.jmap](TestBrute/jmaps/ex_hades.jmap).
+
 ## Usage
-
-https://github.com/namelessiw/Jump-Bruteforcer/assets/33900090/5dec5ee6-e012-4caa-915c-b99553e772f1
-
-This is an example of using the bruteforcer on [Decession](https://delicious-fruit.com/ratings/game_details.php?id=19802). The map is not an exact reproduction of the normal game visuals. 
-Instead, it is a transformation of the original visuals, the way it would look to a player shrunk from the normal size of 11X21 pixels down to 1 pixel.
 
 1. Choose **Import map** and open a JMAP, CMAP or GM82 `instances.txt` file.
 2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
 3. Choose **Start search**. The status bar shows the current phase, nodes visited in that pass and elapsed time. **Cancel** stops the current job. After completion, **Visits**, **Heuristic** and the node count describe the primary search. Elapsed time includes collecting and checking alternatives.
 4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Editing a route or changing maps clears the previous result.
+
+### Try a simple route
+
+Open [45.jmap](TestBrute/jmaps/45.jmap), enter start **(401, 407)** and goal **(434, 263)**, then select **Disable cactus**. Leave **Simplify inputs** on and **Collect alternative routes** off. The solution takes 43 frames. Hold Right throughout (`43R`) and press Jump on frames 1 and 21. The squares in the 4× view show how the player slides along the wall.
+
+![The 43-frame wall climb with one continuous Right input and two jump presses](docs/images/wall.png)
 
 ### Search options
 
@@ -27,7 +36,11 @@ Changing a setting clears any incompatible **Align launch Y** or **Retry** selec
 - **Allow A/D (d-trick)** permits a one-pixel nudge on a block or platform in engines that support it. The cost setting applies to the default search. **Minimize frames** ignores the nudge cost in the layered search.
 - **Collect alternative routes** lists distinct jump patterns. Choose a route to update the path, notation and macro together. A positive frame delta shows the cost over the shortest route found. The action count includes arrow presses and releases, jump presses and releases, and A/D taps. Holding an arrow costs one press, reversing direction costs a release and a press. All candidates replay against the original goal (X within one pixel, rounded Y equal) or a warp. The goal fields keep the requested coordinates.
 
-Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each solved room produces a macro and a PNG in `%LOCALAPPDATA%\Jump Bruteforcer macros`. Canceling a batch keeps completed exports and stops the remaining rooms.
+### Batch exports
+
+Use **Batch solve…** to select GM82 room folders. Rooms with both a start and a warp are eligible. Each batch with a solved room gets a new folder under `%LOCALAPPDATA%\Jump Bruteforcer macros`. Hover over the status message to see the full path. Rooms with the same name get matching numbered files, such as `Room01 (2).txt` and `Room01 (2).png`. Canceling keeps completed exports.
+
+The latest diagnostic trace is saved separately in `%LOCALAPPDATA%\Jump Bruteforcer\Diagnostics\states.txt`. Set `JUMP_STATE_OUTPUT_DIRECTORY` to redirect it. If the file is locked or the folder is read-only, the solution and macro remain available.
 
 ### Apple timing
 
@@ -59,6 +72,8 @@ Enter the fixed X, the full starting Y and the target Y. A fractional target suc
 `0.49` uses the integer part of the starting Y. Check the displayed float32 values
 before searching. A rounded in-game readout may represent several different starts.
 
+![The fixed-position solver on tomo.jmap, reaching Y 407.489990234375 at rest after 124 frames](docs/images/alignment.png)
+
 **Find fewest jumps** minimizes presses first, then frames. The player must start and
 finish at rest on the same solid floor. Each jump has one press and one release, including
 same-frame taps. The default allows double jumps and jumping as soon as the floor is
@@ -77,6 +92,8 @@ the main emulator format. Replay precision depends on the game's physics.
 
 After either search, choose **Inspect frames**. Press **?** to show shortcuts. F000 is the initial state. Each later frame shows the position after applying the inputs in that column. J and R mark jump press and release, including both on one frame. A/D lanes appear when a route uses nudges.
 
+![Frame 236 on ex_hades with the full route, a 4× view of the jump and the input timeline](docs/images/frames.png)
+
 - Drag the trajectory, input strip or overview to seek. Use **← / →** for one frame, **Home / End** for the endpoints and **Space** to play or pause. **Shift + ← / →** moves between events matching the selected filter.
 - Click the frame display or press **Ctrl + G**. Enter a frame (`90`, `F090`) or offset (`+5`, `-5`) and press **Enter**. **Esc** cancels. Use **Page Up / Page Down** to switch routes. The event counter shows matches through the current frame out of all matches.
 - For a map route, compare the complete path with the 4× view around the current position. The readout and trajectory use the simulated Y at the selected precision, labelled double or float32. Collision checks use its rounded row. Switching routes keeps each route’s frame and filter. Closing the inspector selects the last viewed route for macro export.
@@ -88,8 +105,24 @@ With multiple results, choose **Compare** and select a reference route. Blue lin
 
 Click **Keys** or **XY** to jump to the first different input or position in the overlapping interval. **XY** detects different Y values even within a single collision row. A dash means there is no such difference in that interval. Outside it, the reference cursor disappears. **End compare** restores the previous frame and filter of each route. The primary route picker controls macro export.
 
-## Performance
-Measured on the maps in `TestBrute/jmaps`, against the state of the search before the optimisation pass:
+## Build and test
+
+Use a Windows x64 desktop with the .NET 8 SDK. Run these PowerShell commands from the repository root.
+
+```powershell
+dotnet build "Jump Bruteforcer.csproj" -c Release
+dotnet test TestBrute/TestBrute.csproj -c Release --filter "Category!=Bench&FullyQualifiedName!~TestParsers"
+dotnet test TestBrute/TestBrute.csproj -c Release --filter "FullyQualifiedName~TestParsers"
+./.github/scripts/package.ps1
+```
+
+The first test command covers the solver, macro replay and WPF windows. The second runs all 67 map cases and can take considerably longer. A passing map case means the solver found a route in its simulation. Verify playback in the target game separately. The packaging script writes a ZIP and SHA-256 checksum to `obj/release`.
+
+[Windows build and release](.github/workflows/dotnet-desktop.yml) runs the regular suite on pushes and pull requests to `master`. Use **Run workflow** with the full map option to include the map suite. A pushed stable tag such as `v4.0.0` must match the project version and have a corresponding file in `docs/releases`. The workflow tests and packages that tag before publishing the release.
+
+### Historical benchmarks
+
+These timings compare two earlier revisions of the solver on maps in `TestBrute/jmaps`. They predate the current input simplifier and apple timing model.
 
 | screen | before | after | states visited |
 |---|---|---|---|
@@ -97,22 +130,25 @@ Measured on the maps in `TestBrute/jmaps`, against the state of the search befor
 | `nameless` (575 frames) | 28.2 s | **6.8 s** | 94.1M → 47.6M |
 | `decession` (230 frames) | 28.5 s | **17.5 s** | 87.8M → 87.8M (has vines) |
 
-The full 67 screen regression suite went from 47 minutes to 14. `TestBrute/TestBench.cs` reproduces these numbers:
+The full 67-screen regression suite went from 47 minutes to 14 in that comparison. To benchmark the current build, run
 `dotnet test TestBrute\TestBrute.csproj -c Release --filter FullyQualifiedName~TestBench --logger "console;verbosity=detailed"`.
-The gains come from three changes that do not alter which states the search visits: dropping `FacingRight` from the deduplication key on maps without vines (it is unobservable there), replacing the binary heap with an integer bucket queue, and sharing one `Player.Update` between the three horizontal inputs of a frame.
+The main changes were omitting `FacingRight` from state keys on maps without vines, replacing the binary heap with an integer bucket queue and sharing one `Player.Update` between the three horizontal inputs of a frame.
 
 ## Limitations
-- Memory and time intensive for large-screens
-- The strats will make liberal and sometimes gratuitous use of window-trick, cactusing, and one-frame stutters, and no attempt is made to make them human-friendly
-- Two states that share a quantised key can still have different outcomes near half-pixel boundaries. Even the finer retry can miss a valid jump.
-- The targeted fangame engine is Yuuutu.
-- The mapsize is fixed at 801X609.
-- The default search closes a state when it is first discovered. Quantisation can prevent it from finding a shortest path.
+
+- The solver targets Yuuutu movement on an 801 × 609 map. Other engines may produce different results.
+- Large screens can take substantial memory and time, especially with alternative routes or animated apples.
+- **Simplify inputs** can still leave one-frame taps or advanced techniques. Try **Disable cactus** to restrict repeated releases.
+- The default search closes a state when first discovered. Two states with the same rounded key can have different outcomes near half-pixel boundaries. Even the finer retry can miss a valid route. A failed search does not prove a jump impossible, and a found route may have a shorter alternative.
 
 ## How it works
 An A* search is performed over the state transition graph, starting from the start node and ending at the goal node, using the distance from the goal as a heuristic.
 This distance weights vertical movement less than horizontal movement because jumping/falling is faster than walking.
 **Minimize frames** reuses that solution as a frame bound and then runs a layered breadth first sweep, which seeks a shortest route within the retained state space.
 
-**Simplify inputs** keeps the alignment prefix and A/D taps fixed. It first tries left, right and idle on each frame while matching the exact vertical motion. It tracks the last arrow at each position so holding a key at a wall remains an option. Long routes reconnect every 128 frames to bound memory. The solver also tests dropping a release if replay rejoins the exact player state, or dropping trailing jump inputs if the player still finishes in the same state or lands on the target pixel. Each edit preserves the original route’s valid apple start ticks. A final replay checks the goal or warp. Other jump timings can still yield simpler solutions.
+**Simplify inputs** keeps the alignment prefix and A/D taps fixed. It first tries left, right and idle on each frame while matching the exact vertical motion. It tracks the last arrow at each position so holding a key at a wall remains an option. Long routes reconnect every 128 frames to bound memory.
+
+The solver then checks whether it can remove a release or drop unnecessary jumps at the destination. For a warp, it can also delay the final press. Replay must first enter the same warp on the same frame. If multiple warps overlap at the point of contact, the exact pixel must match. Each edit preserves the original route’s valid apple start ticks. A final replay checks the result.
+
+For an earlier version of the interface, see the [original demo](https://github.com/namelessiw/Jump-Bruteforcer/assets/33900090/5dec5ee6-e012-4caa-915c-b99553e772f1) on [Decession](https://delicious-fruit.com/ratings/game_details.php?id=19802).
 
