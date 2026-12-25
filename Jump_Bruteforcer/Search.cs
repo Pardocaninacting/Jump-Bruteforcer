@@ -61,7 +61,7 @@ namespace Jump_Bruteforcer
         private (int x, double y) start;
         private (int x, int y) goal;
         private string _strat = "";
-        private bool useFloat32;
+        private bool useFloat32, retryPrecision;
         public bool UseFloat32
         {
             get => useFloat32;
@@ -75,6 +75,16 @@ namespace Jump_Bruteforcer
         }
         public PhysicsMode Physics => UseFloat32 ? PhysicsMode.Float32 : PhysicsMode.Double;
         public double EffectiveStartY => Physics.Store(StartY);
+        public bool RetryPrecision
+        {
+            get => retryPrecision;
+            set { retryPrecision = value; OnPropertyChanged(); }
+        }
+        // Only the opt-in primary A* search shares this cap across the two resolutions.
+        public int PrecisionBudget { get; set; } = 1_000_000;
+        public bool Retried { get; private set; }
+        public bool BudgetReached { get; private set; }
+        public int FirstPassVisited { get; private set; }
         private PlayerNode Root() => new(start.x, start.y, startingVSpeed, RootFlags(DisableCactus), physics: Physics);
 
         private bool disableCactus = false;
@@ -357,13 +367,17 @@ namespace Jump_Bruteforcer
 
         internal SearchResult RunAStar(int seed)
         {
+            Retried = BudgetReached = false;
+            FirstPassVisited = 0;
+            Macro = "";
+            PlayerPath = new();
             Monitor?.Begin("Preparing map");
             // Keep a deterministic reference when collecting alternatives.
             PlayerNode.RerollSeed = seed;
             SearchResult result;
             try
             {
-                result = UseLayeredBfs ? RunLayered() : RunNodeSearch();
+                result = UseLayeredBfs ? RunLayered() : RunPrimary();
             }
             finally
             {
@@ -407,7 +421,7 @@ namespace Jump_Bruteforcer
                 PlayerNode.RerollSeed = Random.Shared.Next(1, int.MaxValue);
                 try
                 {
-                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false);
+                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false, Retried, Retried ? PrecisionBudget : int.MaxValue);
                     if (!retry.Success) break;
                 }
                 finally
@@ -438,7 +452,7 @@ namespace Jump_Bruteforcer
                     }
                     exclusions.Add((jump + 1, Input.Jump));
                     PlayerNode.RerollSeed = 0;
-                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false);
+                    var retry = UseLayeredBfs ? RunLayered(false) : RunNodeSearch(false, Retried, Retried ? PrecisionBudget : int.MaxValue);
                     if (!retry.Success || lastInputs.Count - frames > MaxVariantFrames)
                     {
                         break;
@@ -707,7 +721,7 @@ namespace Jump_Bruteforcer
         {
             StringBuilder sb = new();
             PlayerNode current = Root();
-            sb.Append(current.State.X).Append(':').Append(UseFloat32 ? current.State.Y : current.State.RoundedY).Append(';');
+            sb.Append(current.State.X).Append(':').Append(UseFloat32 || Retried ? current.State.Y : current.State.RoundedY).Append(';');
             foreach (Input input in inputs)
             {
                 PlayerNode? next = current.NewState(input, CollisionMap);
@@ -716,7 +730,7 @@ namespace Jump_Bruteforcer
                     break;
                 }
                 current = next;
-                sb.Append(current.State.X).Append(':').Append(UseFloat32 ? current.State.Y : current.State.RoundedY).Append(';');
+                sb.Append(current.State.X).Append(':').Append(UseFloat32 || Retried ? current.State.Y : current.State.RoundedY).Append(';');
             }
             return sb.ToString();
         }
@@ -816,10 +830,41 @@ namespace Jump_Bruteforcer
             return new SearchResult(Strat, Macro, true, layered.VisitedStates);
         }
 
-        private SearchResult RunNodeSearch(bool draw = true)
+        private SearchResult RunPrimary()
+        {
+            if (RetryPrecision && PrecisionBudget < 1) throw new ArgumentOutOfRangeException(nameof(PrecisionBudget));
+            int limit = RetryPrecision ? PrecisionBudget : int.MaxValue;
+            int total = 0;
+            TimeSpan elapsed = TimeSpan.Zero;
+            SearchResult Pass(bool fine = false)
+            {
+                Monitor?.Cancellation.ThrowIfCancellationRequested();
+                int remaining = limit - total;
+                var result = RunNodeSearch(fine: fine, limit: remaining, previous: total);
+                total += result.Visited;
+                elapsed += SearchElapsed;
+                BudgetReached = !result.Success && total >= limit;
+                return result;
+            }
+
+            SearchResult Finish(SearchResult result)
+            {
+                SearchElapsed = elapsed;
+                NodesVisited = total.ToString();
+                TimeTaken = elapsed.ToString(@"dd\:hh\:mm\:ss\.ff");
+                return new SearchResult(Strat, result.Macro, result.Success, total);
+            }
+
+            var first = Pass();
+            FirstPassVisited = first.Visited;
+            if (!RetryPrecision || first.Success || BudgetReached || first.Visited == 0) return Finish(first);
+            Retried = true;
+            return Finish(Pass(fine: true));
+        }
+
+        private SearchResult RunNodeSearch(bool draw = true, bool fine = false, int limit = int.MaxValue, int previous = 0)
         {
             var startTime = Stopwatch.GetTimestamp();
-            FloodFillElapsed = TimeSpan.Zero;
             SearchElapsed = TimeSpan.Zero;
             VisitedPlaneCount = 0;
             VisitedBitmapBytes = 0;
@@ -829,8 +874,12 @@ namespace Jump_Bruteforcer
             PathLinkWideCount = 0;
             PathLinkWideBytes = 0;
             PathLinkTotalBytes = 0;
-            FloodFill();
-            FloodFillElapsed = Stopwatch.GetElapsedTime(startTime);
+            // The retry has the same map and goal. Keep the lower bounds and both passes' heat.
+            if (previous == 0)
+            {
+                FloodFill();
+                FloodFillElapsed = Stopwatch.GetElapsedTime(startTime);
+            }
             var searchStartTime = Stopwatch.GetTimestamp();
 
             bool disableCactus = DisableCactus;
@@ -864,17 +913,17 @@ namespace Jump_Bruteforcer
             // the root sentinel.
             List<int>? depths = exclusions == null ? null : new List<int> { 0 };
             pathLinks.ReserveRootSentinel();
-            var visitedStateKeys = new VisitedStateSet();
+            var visitedStateKeys = new VisitedStateSet(fine);
             var neighborCandidates = new NeighborCandidate[PlayerNode.MaxNeighborCount];
 
             if (rootDistance != uint.MaxValue)
             {
-                if (draw) Monitor?.Begin("A* search");
+                if (draw) Monitor?.Begin(fine ? "A* · retry at 0.02" : "A* search", previous);
                 int expanded = 0;
                 bool rootVisited = false;
                 while (openSet.TryPop(out SearchNode v, out uint vCost))
                 {
-                    if ((expanded++ & 4095) == 0) Monitor?.Check(visitedStateKeys.Count);
+                    if ((expanded++ & 4095) == 0) Monitor?.Check(previous + visitedStateKeys.Count);
                     State vState = v.State;
                     if (CollisionMap.ReachesGoal(v.X, v.RoundedY, goal))
                     {
@@ -909,13 +958,14 @@ namespace Jump_Bruteforcer
                     // the root is present before any of its neighbors are checked.
                     if (!rootVisited)
                     {
-                        visitedStateKeys.Add(PlayerNode.StateKey(vState, ignoreFacing));
+                        visitedStateKeys.Add(PlayerNode.StateKey(vState, ignoreFacing, fine));
+                        if (visitedStateKeys.Count >= limit) break;
                         rootVisited = true;
                     }
 
                     int currentPixelIndex = PixelIndex(v.X, v.RoundedY);
                     uint currentPathCost = vCost;
-                    int neighborCount = PlayerNode.GetNeighborCandidates(vState, CollisionMap, neighborCandidates, disableCactus, ignoreFacing, Physics);
+                    int neighborCount = PlayerNode.GetNeighborCandidates(vState, CollisionMap, neighborCandidates, disableCactus, ignoreFacing, Physics, fine);
                     for (int i = 0; i < neighborCount; i++)
                     {
                         NeighborCandidate candidate = neighborCandidates[i];
@@ -934,6 +984,8 @@ namespace Jump_Bruteforcer
                         {
                             continue;
                         }
+
+                        if (visitedStateKeys.Count >= limit) break;
 
                         // A nudge frame walks one pixel further than a normal one, so it has to
                         // earn that pixel back through NudgePenalty. The heuristic stays a lower
@@ -958,13 +1010,14 @@ namespace Jump_Bruteforcer
                         SearchNode w = new(candidate.State, nodeIndex);
                         openSet.Push(w, newCost, distance, heuristicWeight);
                     }
+                    if (visitedStateKeys.Count >= limit) break;
 
                 }
             }
 
             
             SearchElapsed = Stopwatch.GetElapsedTime(searchStartTime);
-            Strat = "SEARCH FAILURE";
+            Strat = visitedStateKeys.Count >= limit ? "State limit reached. The search is incomplete." : "SEARCH FAILURE";
             if (draw)
             {
                 VisualizeSearch.CountStates(openSet, ExtractCounts());

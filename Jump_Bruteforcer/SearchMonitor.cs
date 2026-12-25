@@ -9,9 +9,9 @@ internal sealed class SearchMonitor(CancellationToken cancellation)
     public int Visited => visited;
     public CancellationToken Cancellation => cancellation;
 
-    public void Begin(string name)
+    public void Begin(string name, int initial = 0)
     {
-        Check(0);
+        Check(initial);
         phase = name;
     }
 

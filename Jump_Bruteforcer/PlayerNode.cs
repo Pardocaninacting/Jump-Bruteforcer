@@ -104,7 +104,7 @@ namespace Jump_Bruteforcer
         /// </summary>
         /// <returns>a Hashset of playerNodes</returns>
         public static int GetNeighborCandidates(State currentState, CollisionMap CollisionMap, NeighborCandidate[] neighbors, bool trackJumpReleased = false, bool ignoreFacing = false,
-            PhysicsMode physics = PhysicsMode.Double)
+            PhysicsMode physics = PhysicsMode.Double, bool fine = false)
         {
             int neighborCount = 0;
             PlayerUpdateContext updateContext = Player.PrepareUpdateContext(currentState, CollisionMap);
@@ -240,7 +240,7 @@ namespace Jump_Bruteforcer
                     state = TrackJumpReleased(state, input);
                 }
 
-                ulong key = StateKey(state, ignoreFacing);
+                ulong key = StateKey(state, ignoreFacing, fine);
                 for (int i = 0; i < count; i++)
                 {
                     if (candidates[i].Key == key)
@@ -335,8 +335,18 @@ namespace Jump_Bruteforcer
 
         public static ulong StateKey(State state) => StateKey(state, ignoreFacing: false);
 
-        public static ulong StateKey(State state, bool ignoreFacing)
+        public static ulong StateKey(State state, bool ignoreFacing, bool fine = false)
         {
+            if (fine)
+            {
+                // 10 bits X, 15 bits Y (608 * 50), signed 32 bits V, 6 flag bits.
+                // This layout belongs to the retry hash set, never the coarse bitmap.
+                int y = (int)Math.Round(state.Y * 50);
+                int v = (int)Math.Round(state.VSpeed * 50);
+                Debug.Assert((uint)y < (1u << 15));
+                return (uint)state.X | ((ulong)(uint)y << 10) | ((ulong)(uint)v << 25)
+                    | ((ulong)NormalizeFlags(state.Flags, ignoreFacing) << 57);
+            }
             int quantizedY = (int)Quantize(state.Y);
             int quantizedVSpeed = (int)Quantize(state.VSpeed);
             Bools flags = NormalizeFlags(state.Flags, ignoreFacing);

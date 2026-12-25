@@ -40,12 +40,80 @@ public class TestPrecisionSearch
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void RetryRecoversRouteAndAccountsForBothPasses(bool single)
+    {
+        var map = Load("needle_extremity_2_6");
+        var search = new Search((434, 407.4), (509, 407), map) { UseFloat32 = single };
+        var original = search.RunAStar();
+        Assert.False(original.Success);
+        Assert.False(search.Retried);
+        search.RetryPrecision = true;
+        var result = search.RunAStar();
+        Assert.True(result.Success);
+        Assert.True(search.Retried);
+        Assert.False(search.BudgetReached);
+        Assert.Equal(original.Visited, search.FirstPassVisited);
+        Assert.Equal(single ? 276427 : 276722, result.Visited);
+        Assert.Equal(result.Visited.ToString(), search.NodesVisited);
+        var route = Assert.Single(search.Candidates);
+        Assert.Equal(37, route.Frames);
+        Assert.Equal(search.Physics, route.Physics);
+        var node = new PlayerNode(434, 407.4, 0, physics: route.Physics);
+        Assert.Equal(node.State.Y, route.Points[0].Y);
+        for (int i = 0; i < route.Inputs.Length; i++)
+        {
+            node = node.NewState(route.Inputs[i], map)!;
+            Assert.Equal(node.State.Y, route.Points[i + 1].Y);
+        }
+        Assert.True(map.ReachesGoal(node.State.X, node.State.RoundedY, (509, 407)));
+        search.PrecisionBudget = original.Visited + 1;
+        result = search.RunAStar();
+        Assert.False(result.Success);
+        Assert.Equal(search.PrecisionBudget, result.Visited);
+        Assert.True(search.BudgetReached && search.Retried);
+        Assert.Empty(search.Candidates);
+        Assert.Empty(search.Macro);
+        Assert.Empty(search.PlayerPath);
+    }
+
+    [Fact]
+    public async Task WorkerPreservesSettingsAndReportsLimitBeforeRetry()
+    {
+        var search = new Search((434, 407.4), (509, 407), Load("needle_extremity_2_6"))
+            { UseFloat32 = true, RetryPrecision = true, PrecisionBudget = 15 };
+        var result = await SearchJob.RunAsync(search, new SearchMonitor(CancellationToken.None));
+        Assert.True(result.UseFloat32 && result.RetryPrecision);
+        Assert.True(result.BudgetReached);
+        Assert.False(result.Retried);
+        Assert.Equal("15", result.NodesVisited);
+    }
+
+    [Fact]
+    public void FineKeysKeepFlagsHeightAndSignedSpeed()
+    {
+        var a = new PlayerNode(800, 608, -9.2).State;
+        var key = PlayerNode.StateKey(a, false, true);
+        Assert.NotEqual(key, PlayerNode.StateKey(a with { Flags = Bools.JumpReleased }, false, true));
+        Assert.NotEqual(key, PlayerNode.StateKey(a with { VSpeed = 9.2 }, false, true));
+        Assert.NotEqual(key, PlayerNode.StateKey(a with { Y = 607.98 }, false, true));
+        Assert.Equal(PlayerNode.StateKey(a), PlayerNode.StateKey(a with { Y = 607.98 }));
+        var visited = new VisitedStateSet(fine: true);
+        Assert.True(visited.Add(key));
+        Assert.False(visited.Add(key));
+        visited.Clear();
+        Assert.True(visited.Add(key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void FloatRouteReplaysThroughCandidateCollection(bool layered)
     {
         var map = Load("floor");
         var s = new Search((419, 407.4), (476, 407), map)
-            { UseFloat32 = true, UseLayeredBfs = layered, CandidateCount = 2 };
+            { UseFloat32 = true, RetryPrecision = true, UseLayeredBfs = layered, CandidateCount = 2 };
         Assert.True(s.RunAStar().Success);
+        Assert.False(s.Retried);
         Assert.Equal(407.4, s.StartY);
         Assert.Equal((double)407.4f, s.EffectiveStartY);
         Assert.NotEmpty(s.Candidates);

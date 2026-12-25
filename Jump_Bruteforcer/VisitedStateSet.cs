@@ -17,6 +17,12 @@ namespace Jump_Bruteforcer
 
         private readonly ulong[]?[] planes = new ulong[FlagCount * VSpeedCount][];
         private HashSet<ulong>? overflow;
+        private readonly HashSet<ulong>? fineKeys;
+
+        public VisitedStateSet(bool fine = false)
+        {
+            if (fine) fineKeys = new();
+        }
 
         public int Count { get; private set; }
         public int AllocatedPlaneCount { get; private set; }
@@ -33,11 +39,18 @@ namespace Jump_Bruteforcer
                 }
             }
             overflow?.Clear();
+            fineKeys?.Clear();
             Count = 0;
         }
 
         public bool Add(ulong key)
         {
+            if (fineKeys != null)
+            {
+                if (!fineKeys.Add(key)) return false;
+                Count++;
+                return true;
+            }
             int x = (int)(key & 0x3ffUL);
             int quantizedY = (int)((key >> 10) & 0x1fffUL);
             int quantizedVSpeed = unchecked((int)(uint)(key >> 23));
