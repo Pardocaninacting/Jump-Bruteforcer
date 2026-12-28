@@ -17,7 +17,7 @@ namespace Jump_Bruteforcer
     public class CollisionMap
     {
         private const int VineVariantCount = 4;
-        private const int PixelCount = Map.WIDTH * Map.HEIGHT;
+        private const int PixelCount = Map.WIDTH * Map.MaskHeight;
 
         // Time-independent obstacles for the distance tables. A pixel that
         // opens during either half-cycle must remain reachable in the bound.
@@ -30,6 +30,22 @@ namespace Jump_Bruteforcer
         /// leave it out of the search key.
         /// </summary>
         public bool HasVines { get; private init; }
+        public bool JtoolPhysics { get; private set; }
+        public bool JtoolVines => JtoolPhysics && HasVines;
+        internal int InvertedOffset => JtoolPhysics ? 4 : 3;
+        private int ProbeHeight => JtoolPhysics ? Map.MaskHeight : Map.HEIGHT;
+
+        // Share the read-only geometry. A replay or a second search may still
+        // need the original vine rules for exactly the same map.
+        public CollisionMap WithJtoolVines(bool enabled = true) => WithJtoolPhysics(enabled);
+
+        public CollisionMap WithJtoolPhysics(bool enabled = true)
+        {
+            if (JtoolPhysics == enabled) return this;
+            var copy = (CollisionMap)MemberwiseClone();
+            copy.JtoolPhysics = enabled;
+            return copy;
+        }
 
         private readonly CollisionType[] collisionCells;
         private readonly CollisionType[]? secondCells;
@@ -42,9 +58,9 @@ namespace Jump_Bruteforcer
         // identity (including hand-built collision maps), keep the exact pixel.
         internal bool SameWarp(State original, State candidate)
         {
-            var a = (original.X, original.RoundedY);
-            var b = (candidate.X, candidate.RoundedY);
-            if (a == b) return onWarp(a.X, a.RoundedY);
+            var a = (original.X, Row: WarpRow(original));
+            var b = (candidate.X, Row: WarpRow(candidate));
+            if (a == b) return onWarp(a.X, a.Row);
             return WarpOwners != null && WarpOwners.TryGetValue(a, out var owner) && owner != null &&
                 WarpOwners.TryGetValue(b, out var other) && ReferenceEquals(owner, other);
         }
@@ -60,7 +76,7 @@ namespace Jump_Bruteforcer
             if (apples != null) secondCells = new CollisionType[PixelCount];
             vineDistanceCells = new VineDistance[PixelCount * VineVariantCount];
             this.goalPixels = new();
-            for (int y = 0; y < Map.HEIGHT; y++)
+            for (int y = 0; y < this.Collision.GetLength(1); y++)
             {
                 for (int x = 0; x < Map.WIDTH; x++)
                 {
@@ -75,7 +91,7 @@ namespace Jump_Bruteforcer
                         if ((mask & 2) != 0) secondCells[pixelIndex] |= CollisionType.Killer;
                         if (mask == 3) this.Collision[x, y] |= CollisionType.Killer;
                     }
-                    if ((collision & CollisionType.Warp) != CollisionType.None)
+                    if (y < Map.HEIGHT && (collision & CollisionType.Warp) != CollisionType.None)
                     {
                         goalPixels.Add((x, y));
                     }
@@ -98,37 +114,59 @@ namespace Jump_Bruteforcer
         internal bool ReachesGoal(int x, int row, (int x, int y) goal) =>
             (Math.Abs(x - goal.x) <= 1 && row == goal.y) || onWarp(x, row);
 
+        // A manually selected coordinate describes the origin. A warp checks the mask.
+        private int WarpRow(in State state) => state.RoundedY +
+            (JtoolPhysics && (state.Flags & Bools.ParentInvertedGravity) != 0 ? 4 : 0);
+
+        internal bool OnWarp(in State state) => onWarp(state.X, WarpRow(state));
+        internal bool ReachesGoal(in State state, (int x, int y) goal) =>
+            (Math.Abs(state.X - goal.x) <= 1 && state.RoundedY == goal.y) || OnWarp(state);
+
         public bool onWarp(int x, double y)
         {
             int yRounded = (int)Math.Round(y);
-            return (uint)x < Map.WIDTH && (uint)yRounded < Map.HEIGHT &&
+            return (uint)x < Map.WIDTH && (uint)yRounded < ProbeHeight &&
                 (collisionCells[PixelIndex(x, yRounded)] & CollisionType.Warp) != CollisionType.None;
         }
         public VineDistance GetVineDistance(int x, double y, ObjectType vine, bool facingRight)        {
-            int yRounded = (int)Math.Round(y);
-            if (!((uint)x < Map.WIDTH & (uint)yRounded < Map.HEIGHT))
-            {
-                return VineDistance.FAR;
-            }
-            int variant = vine == ObjectType.VineRight
-                ? facingRight ? (int)VineArrayIdx.VINERIGHTFACINGRIGHT : (int)VineArrayIdx.VINERIGHTFACINGLEFT
-                : facingRight ? (int)VineArrayIdx.VINELEFTFACINGRIGHT : (int)VineArrayIdx.VINELEFTFACINGLEFT;
-            return vineDistanceCells[PixelIndex(x, yRounded) * VineVariantCount + variant];
+            var distances = GetVineDistances(x, y);
+            return vine == ObjectType.VineRight ? distances.Right(facingRight) : distances.Left(facingRight);
         }
 
         internal VineDistances GetVineDistances(int x, double y)        {
             int yRounded = (int)Math.Round(y);
-            if ((uint)x >= Map.WIDTH || (uint)yRounded >= Map.HEIGHT)
+            if ((uint)x >= Map.WIDTH || (uint)yRounded >= ProbeHeight)
             {
                 return default;
             }
 
             int index = PixelIndex(x, yRounded) * VineVariantCount;
+            if (JtoolVines)
+            {
+                // GMS distance_to_object <= 1 excludes the four diagonal corners.
+                // Turning the drawn player does not mirror its collision mask.
+                var left = Contact(vineDistanceCells[index + (int)VineArrayIdx.VINELEFTFACINGRIGHT]);
+                var right = Contact(vineDistanceCells[index + (int)VineArrayIdx.VINERIGHTFACINGRIGHT]);
+                return new VineDistances(left, left, right, right);
+            }
             return new VineDistances(
                 vineDistanceCells[index + (int)VineArrayIdx.VINELEFTFACINGRIGHT],
                 vineDistanceCells[index + (int)VineArrayIdx.VINELEFTFACINGLEFT],
                 vineDistanceCells[index + (int)VineArrayIdx.VINERIGHTFACINGRIGHT],
                 vineDistanceCells[index + (int)VineArrayIdx.VINERIGHTFACINGLEFT]);
+
+            static VineDistance Contact(VineDistance d) => d == VineDistance.CORNER ? VineDistance.FAR : d;
+        }
+
+        // A held direction only matters if it could suppress a fresh press
+        // on the very next step. Keep the jump latch across the entire flight.
+        internal Input VineKeys(int x, double y, Bools flags, Input held)
+        {
+            if ((held & (Input.Left | Input.Right)) == 0) return held;
+            var vines = GetVineDistances(x, y + ((flags & Bools.ParentInvertedGravity) != 0 ? InvertedOffset : 0));
+            if (vines.LeftFacingRight == VineDistance.FAR) held &= ~Input.Right;
+            if (vines.RightFacingRight == VineDistance.FAR) held &= ~Input.Left;
+            return held;
         }
 
         /// <summary>Raw vine distance for one pixel and variant, used to build the search row masks.</summary>
@@ -177,7 +215,14 @@ namespace Jump_Bruteforcer
 
         public CollisionType GetHighestPriorityCollisionType(int x, double y, bool invertedGrav, byte appleTick = 0)
         {
-            return (CollisionType)UnsetAllBitsExceptMSB((int)GetCollisionTypes(x, y, invertedGrav, appleTick));
+            return HighestPriority(GetCollisionTypes(x, y, invertedGrav, appleTick));
+        }
+
+        internal CollisionType HighestPriority(CollisionType types)
+        {
+            if (JtoolPhysics && (types & (CollisionType.Solid | CollisionType.Platform)) == CollisionType.Platform)
+                return CollisionType.Platform;
+            return (CollisionType)UnsetAllBitsExceptMSB((int)types);
         }
 
         // Ground, platform and vine probes only inspect time-independent bits.
@@ -195,10 +240,10 @@ namespace Jump_Bruteforcer
             TTiming.HasApples ? GetCollisionTypes(x, y, invertedGrav, tick) : GetCollisionTypes(x, y, invertedGrav);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static CollisionType ReadCell(CollisionType[] cells, int x, double y, bool invertedGrav)
+        private CollisionType ReadCell(CollisionType[] cells, int x, double y, bool invertedGrav)
         {
-            int yRounded = (int)Math.Round(y + (invertedGrav ? 3 : 0));
-            if ((uint)x >= Map.WIDTH || (uint)yRounded >= Map.HEIGHT) return CollisionType.None;
+            int yRounded = (int)Math.Round(y + (invertedGrav ? InvertedOffset : 0));
+            if ((uint)x >= Map.WIDTH || (uint)yRounded >= ProbeHeight) return CollisionType.None;
             return cells[PixelIndex(x, yRounded)];
         }
 
@@ -233,7 +278,7 @@ namespace Jump_Bruteforcer
             {
                 if (platform.instanceNum >= minInstanceNum &&
                     platform.instanceNum < lowestInstanceNum &&
-                    platform.bbox.Contains(x, y))
+                    platform.bbox?.Contains(x, y) == true)
                 {
                     result = platform;
                     lowestInstanceNum = platform.instanceNum;

@@ -9,6 +9,7 @@
     <Window.Resources>
         <local:CoordinatePointConverter x:Key="PointConverter"/>
         <ui:StartYConverter x:Key="StartYConverter"/>
+        <ui:XAlignConverter x:Key="XAlignConverter"/>
         <DrawingBrush x:Key="GridPaper" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
@@ -54,7 +55,7 @@
 
         <Grid x:Name="WorkArea" Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="366"/></Grid.ColumnDefinitions>
-            <Grid Background="{StaticResource GridPaper}">
+            <Grid x:Name="MapColumn" Background="{StaticResource GridPaper}">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Section}" Padding="14,9">
                     <Grid SizeChanged="MapToolbarResized">
@@ -146,85 +147,144 @@
             </Grid>
 
             <Border Grid.Column="1" BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0">
-                <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <Grid x:Name="OptionsPanel" Height="{Binding ViewportHeight, ElementName=Inspector}" MinHeight="688">
+                <Border.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.MergedDictionaries>
+                            <ResourceDictionary Source="/Jump Bruteforcer;component/Jump_Bruteforcer/UI/SearchStyles.xaml"/>
+                        </ResourceDictionary.MergedDictionaries>
+                        <Style TargetType="CheckBox" BasedOn="{StaticResource SearchCheck}"/>
+                    </ResourceDictionary>
+                </Border.Resources>
+                <Grid>
+                    <Grid x:Name="Sidebar" SizeChanged="SidebarResized">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-                        <Border Style="{StaticResource Section}">
+                        <Border x:Name="RoutePanel" Style="{StaticResource Section}" Padding="18,12,18,15">
                             <StackPanel>
-                                <TextBlock Text="Route" Style="{StaticResource Heading}"/>
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="66"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <TextBlock Style="{StaticResource Caption}" Text="Snap" Margin="0,0,12,0"/>
+                                        <CheckBox x:Name="SnapToFree" Content="Start" IsChecked="True" Margin="0,0,14,0" Click="SnapOption_Click"
+                                                  ToolTip="Left-drag to the nearest free start within 32 px. Free points keep their exact Y."/>
+                                        <CheckBox x:Name="SnapGoal" Content="Goal" IsChecked="True" Click="SnapOption_Click"
+                                                  ToolTip="Right-drag to the nearest free pixel or warp within 32 px. Goals use integer rows."/>
+                                    </StackPanel>
+                                    <TextBlock Text="Route" Style="{StaticResource Heading}"/>
+                                </DockPanel>
+                                <Grid Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="61"/><ColumnDefinition Width="62"/><ColumnDefinition Width="34"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="20"/><RowDefinition Height="38"/><RowDefinition Height="38"/></Grid.RowDefinitions>
                                     <TextBlock Grid.Column="1" Text="X" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Column="2" Text="Y" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Row="1" Text="Start" Style="{StaticResource Caption}"/>
-                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="StartXField" Text="{Binding StartX}" Margin="0,4,8,4" AutomationProperties.Name="Start X"/>
-                                    <TextBox Grid.Row="1" Grid.Column="2" x:Name="StartYField" Text="{Binding StartY, Converter={StaticResource StartYConverter}}"
-                                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,4" AutomationProperties.Name="Start Y"/>
-                                    <TextBlock Grid.Row="2" Text="Goal" Style="{StaticResource Caption}"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="GoalXField" Text="{Binding GoalX}" Margin="0,4,8,4" AutomationProperties.Name="Goal X"/>
-                                    <TextBox Grid.Row="2" Grid.Column="2" x:Name="GoalYField" Text="{Binding GoalY}" Margin="0,4" AutomationProperties.Name="Goal Y"/>
+                                    <TextBlock Grid.Column="2" Text="XA" Style="{StaticResource Caption}" ToolTip="X mod 3. A wall or nudge can change horizontal alignment."/>
+                                    <TextBlock Grid.Column="3" Text="Y" Style="{StaticResource Caption}"/>
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal">
+                                        <Ellipse Fill="{StaticResource StartColor}" Width="9" Height="9" Margin="0,0,7,0"/>
+                                        <TextBlock Text="Start" Style="{StaticResource Caption}"/>
+                                    </StackPanel>
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="StartXField" Text="{Binding StartX}" Margin="0,3,8,3" AutomationProperties.Name="Start X"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" x:Name="StartXA" VerticalAlignment="Center" Margin="5,0,0,0"
+                                               Foreground="{StaticResource StartColor}" FontFamily="{StaticResource Numeric}"
+                                               Text="{Binding Text, ElementName=StartXField, Converter={StaticResource XAlignConverter}, Mode=OneWay}"
+                                               ToolTip="Starting X mod 3" AutomationProperties.Name="Start horizontal alignment"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" x:Name="StartYField" Text="{Binding StartY, Converter={StaticResource StartYConverter}}"
+                                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,3" AutomationProperties.Name="Start Y"/>
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal">
+                                        <Path Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{StaticResource GoalColor}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Goal" Style="{StaticResource Caption}"/>
+                                    </StackPanel>
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="GoalXField" Text="{Binding GoalX}" Margin="0,3,8,3" AutomationProperties.Name="Goal X"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GoalXA" VerticalAlignment="Center" Margin="5,0,0,0"
+                                               Foreground="{StaticResource GoalColor}" FontFamily="{StaticResource Numeric}"
+                                               Text="{Binding Text, ElementName=GoalXField, Converter={StaticResource XAlignConverter}, Mode=OneWay}"
+                                               ToolTip="Goal marker X mod 3. Arrival can differ by 1 px or touch a warp." AutomationProperties.Name="Goal marker horizontal alignment"/>
+                                    <TextBox Grid.Row="2" Grid.Column="3" x:Name="GoalYField" Text="{Binding GoalY}" Margin="0,3" AutomationProperties.Name="Goal Y"/>
                                 </Grid>
-                                <DockPanel Margin="0,4,0,0">
-                                    <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Width="134"/>
-                                    <TextBox x:Name="SpeedField" Text="{Binding StartingVSpeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Initial vertical speed"/>
-                                </DockPanel>
-                                <DockPanel x:Name="AppleRow" Margin="0,6,0,0" Visibility="Collapsed"
-                                           ToolTip="Apple clock on the first input. A lasts from tick 0 to 14, B from 15 to 29.&#10;Use Fixed A or Fixed B for stationary sprites. Macros cannot set the room clock.">
-                                    <TextBlock Style="{StaticResource Caption}" Text="Apple start tick" Width="134"/>
-                                    <ComboBox x:Name="ApplePicker" AutomationProperties.Name="Apple start tick" MaxDropDownHeight="245"
-                                              SelectedIndex="{Binding AppleStart, Mode=TwoWay}"/>
-                                </DockPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Width="68" Text="Snap"/>
-                                    <CheckBox x:Name="SnapToFree" Content="Start" IsChecked="True" Width="66" Click="SnapOption_Click"
-                                              ToolTip="Left-drag to the nearest free start within 32 px. Free points keep their exact Y."/>
-                                    <CheckBox x:Name="SnapGoal" Content="Goal" IsChecked="True" Click="SnapOption_Click"
-                                              ToolTip="Right-drag to the nearest free pixel or warp within 32 px. Goals use integer rows."/>
-                                </StackPanel>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="SpeedField" Text="{Binding StartingVSpeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Initial vertical speed"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="AppleRow" Grid.Column="1" Width="150" Margin="14,0,0,0" Visibility="Collapsed"
+                                               ToolTip="Apple clock on the first input. A lasts from tick 0 to 14, B from 15 to 29.&#10;Use Fixed A or Fixed B for stationary sprites. Macros cannot set the room clock.">
+                                        <TextBlock Style="{StaticResource Caption}" Text="Apple start tick" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="ApplePicker" Height="32" AutomationProperties.Name="Apple start tick" MaxDropDownHeight="245"
+                                                  SelectedIndex="{Binding AppleStart, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Row="1" Style="{StaticResource Section}" Padding="20,12,20,16">
+                        <Border x:Name="SetupPanel" Grid.Row="1" Style="{StaticResource Section}" Padding="18,13,18,16">
                             <StackPanel>
-                                <TextBlock Text="Search options" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
                                 <DockPanel>
-                                    <CheckBox x:Name="FloatPhysics" Content="Float32 (Y, VY)" Width="170" IsChecked="{Binding UseFloat32}"
-                                              ToolTip="Round Y and vertical speed to single precision at start and during movement. Engine rules stay unchanged. Leave off for double precision."/>
-                                    <CheckBox x:Name="LaunchAssist" Content="Align launch Y · β" IsChecked="{Binding AlignLaunch}"
-                                              IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"/>
+                                    <Button x:Name="OpenSettings" DockPanel.Dock="Right" Click="Settings_Click" Style="{StaticResource SidebarAction}"
+                                            ToolTip="Search options and parameters · Ctrl+," AutomationProperties.Name="Search options">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Stroke="{StaticResource Muted}" StrokeThickness="1.4" VerticalAlignment="Center"
+                                                  Data="M0,3 H4 M7,3 H15 M5.5,0 V6 M0,10 H8 M11,10 H15 M9.5,7 V13"/>
+                                            <TextBlock Text="Options" Margin="7,0,0,0"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="Search" Style="{StaticResource Heading}"/>
+                                    <TextBlock x:Name="CustomLabel" Text="Custom" Margin="10,0,0,0" Style="{StaticResource Caption}"
+                                               Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
                                 </DockPanel>
-                                <CheckBox x:Name="PrecisionRetry" Content="Retry at 0.02 · 1M states" IsChecked="{Binding RetryPrecision}"
-                                          IsEnabled="{Binding CanRetryPrecision}" ToolTipService.ShowOnDisabled="True"/>
+                                <Border x:Name="PresetBar" Background="{StaticResource Inset}" Padding="3" CornerRadius="6" Margin="0,10,0,10">
+                                    <UniformGrid x:Name="Presets" Rows="1" AutomationProperties.Name="Search presets">
+                                        <RadioButton x:Name="StandardPreset" GroupName="Preset" Content="Standard" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     ToolTip="Legacy physics, double precision and uncapped A*. Reset search options to defaults."/>
+                                        <RadioButton x:Name="FinePreset" GroupName="Preset" Content="Precision" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     ToolTip="Float32 with automatic launch alignment where available. Weighted A* favors finding a route over minimizing frames.&#10;A/D is allowed only to line up a detected launch. Turn it off in Options for games without d-trick."/>
+                                        <RadioButton x:Name="MazePreset" GroupName="Preset" Content="XA maze" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     Visibility="Collapsed" ToolTip="Jtool GMS physics, Float32 and multi-state retry. Cactus allowed, A/D off. Up to 150 million states."/>
+                                    </UniformGrid>
+                                </Border>
                                 <DockPanel>
-                                    <CheckBox x:Name="Optimal" Content="Minimize frames" IsChecked="{Binding UseLayeredBfs}" Width="170"
-                                              ToolTip="Run an extra layered search after A* to look for a shorter route. This can take longer."/>
-                                    <CheckBox x:Name="Simplify" Content="Simplify inputs" IsChecked="{Binding PreferConcise}"
-                                              ToolTip="Reduce direction changes and redundant jump inputs at the same frame count. Works with a single route."/>
+                                    <TextBlock x:Name="BudgetLabel" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{StaticResource GoalColor}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="PhysicsLabel" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <CheckBox Content="Disable cactus" IsChecked="{Binding DisableCactus}"
-                                          ToolTip="Allow at most one jump release per press."/>
-                                <DockPanel>
-                                    <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" Width="170"
-                                              ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>
-                                    <ComboBox x:Name="NudgeCost" SelectedIndex="{Binding NudgePenalty, Mode=TwoWay}" AutomationProperties.Name="A/D cost"
-                                              IsEnabled="{Binding CanSetNudgePenalty}" ToolTipService.ShowOnDisabled="True">
-                                        <ComboBoxItem Content="Fastest"/><ComboBoxItem Content="Balanced"/><ComboBoxItem Content="Needed only"/>
-                                    </ComboBox>
-                                </DockPanel>
-                                <CheckBox x:Name="Alternatives" Content="Collect alternative routes" IsChecked="{Binding CollectEqualSolutions}"
-                                          ToolTip="Collect routes with different jump patterns and show their frame costs."/>
-                                <Button x:Name="RunButton" Style="{StaticResource Primary}" Margin="0,12,0,0" IsEnabled="False"
-                                        Click="ButtonStartSearch_Click" Content="Start search"/>
+                                <TextBlock x:Name="StrategyLabel" Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           MaxHeight="38" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <Border x:Name="AdvicePanel" Background="#403629" CornerRadius="4" Visibility="Collapsed" Margin="0,9,0,0" Padding="9,5,5,5">
+                                    <DockPanel>
+                                        <Button x:Name="UseSuggestedPreset" Click="UseSuggestedPreset_Click" Style="{StaticResource SidebarAction}"
+                                                DockPanel.Dock="Right" Content="Try XA maze" MinHeight="25" Padding="9,2"
+                                                Foreground="{StaticResource Accent}" Background="#31291F" BorderBrush="#916C37"
+                                                ToolTip="Use the XA maze preset for sticky Jtool vines. Only search options will change."/>
+                                        <Path Data="M7,0 L14,13 H0 Z M7,4 V8 M7,9.4 V11" Stroke="{StaticResource Accent}" StrokeThickness="1.4"
+                                              StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBlock x:Name="Advice" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource GoalColor}" TextWrapping="Wrap" FontSize="13"/>
+                                    </DockPanel>
+                                </Border>
+                                <Grid Margin="0,12,0,0">
+                                    <Button x:Name="RunButton" IsEnabled="False" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="Start search · F5 or Ctrl+Enter" AutomationProperties.Name="Start search" AutomationProperties.AcceleratorKey="F5">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Start search"/>
+                                            <Border BorderBrush="#906523" CornerRadius="3" BorderThickness="1" Margin="10,0,0,0" Padding="5,0">
+                                                <TextBlock Text="F5" FontSize="12" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="CancelSearch" Visibility="Collapsed" Content="Cancel search" Click="Cancel_Click" MinHeight="36"
+                                            Foreground="{StaticResource ErrorColor}" Background="#3E2C29" BorderBrush="#99554B" ToolTip="Stop the current search or batch · Shift+F5"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
-                        <Grid Grid.Row="2" Margin="20,12,20,16">
+                        <Grid x:Name="SolutionPanel" Grid.Row="2" Margin="18,14,18,16" SizeChanged="ResultResized">
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" x:Name="CopyMacroButton" IsEnabled="False" Content="Copy macro" Click="CopyMacroButton_Click"/>
-                                <Button DockPanel.Dock="Right" Margin="0,0,6,0" x:Name="InspectButton" IsEnabled="False" Content="Inspect frames" Click="Inspect_Click"
-                                        ToolTip="Ctrl + click on the map to inspect the closest frame."/>
-                                <TextBlock Text="Solution" Style="{StaticResource Heading}"/>
+                                <Button DockPanel.Dock="Right" x:Name="ExpandResult" Visibility="Collapsed" Margin="6,0,0,0" Style="{StaticResource SidebarAction}"
+                                        Padding="7,3" ToolTip="Expand solution" AutomationProperties.Name="Expand solution" Click="ExpandResult_Click">
+                                    <Path Stroke="{StaticResource Ink}" StrokeThickness="1.4" Data="M0,5 V0 H5 M9,0 H14 V5 M14,9 V14 H9 M5,14 H0 V9"/>
+                                </Button>
+                                <Button DockPanel.Dock="Right" x:Name="CopyMacroButton" Style="{StaticResource SidebarAction}" IsEnabled="False" Content="Copy macro" Click="CopyMacroButton_Click"/>
+                                <Button DockPanel.Dock="Right" Margin="0,0,6,0" x:Name="InspectButton" Style="{StaticResource SidebarAction}" IsEnabled="False"
+                                        Content="Inspect frames" Click="Inspect_Click" ToolTip="Ctrl + click on the map to inspect the closest frame."/>
+                                <TextBlock x:Name="SolutionHeading" Text="Solution" Style="{StaticResource Heading}"/>
+                                <Button x:Name="BackToSetup" Visibility="Collapsed" Style="{StaticResource SidebarAction}" Content="‹  Setup" HorizontalAlignment="Left" Click="ExpandResult_Click"/>
                             </DockPanel>
+                            <Button x:Name="CompactResult" Grid.Row="1" Style="{StaticResource SidebarAction}" Click="ExpandResult_Click"
+                                    Visibility="Collapsed" Margin="0,7,0,0" Content="View solution" Foreground="{StaticResource Accent}"/>
                             <ComboBox x:Name="RoutePicker" Grid.Row="1" Margin="0,10,0,0" Visibility="Collapsed" ItemsSource="{Binding Candidates}"
                                       ItemTemplate="{StaticResource RouteLabel}" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}" AutomationProperties.Name="Route"/>
                             <TextBox Grid.Row="2" Margin="0,10,0,0" x:Name="SolutionText" Text="{Binding Strat, Mode=OneWay}"
@@ -233,14 +293,192 @@
                             <TextBlock Grid.Row="2" x:Name="SolutionHint" Text="Run a search to see the inputs." Margin="10,18,10,0"
                                        Style="{StaticResource Caption}" VerticalAlignment="Top" IsHitTestVisible="False"/>
                         </Grid>
+                        <Grid x:Name="ProgressPanel" Grid.Row="2" Margin="18,14" Visibility="Collapsed">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock x:Name="BudgetUsed" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" FontFamily="{StaticResource Numeric}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="PhaseLabel" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <Grid x:Name="BudgetTrack" Margin="0,11,0,4" Height="5" Background="{StaticResource Inset}">
+                                    <Rectangle Fill="{StaticResource Accent}">
+                                        <Rectangle.RenderTransform><ScaleTransform x:Name="BudgetFill" ScaleX="0"/></Rectangle.RenderTransform>
+                                    </Rectangle>
+                                </Grid>
+                                <TextBlock x:Name="ProgressNote" Style="{StaticResource DetailNote}"/>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
-                </ScrollViewer>
+                    <Grid x:Name="SettingsPanel" Visibility="Collapsed">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Border Style="{StaticResource Section}" Padding="18,10">
+                            <DockPanel>
+                                <Button x:Name="ResetOptions" Width="68" Style="{StaticResource SidebarAction}" DockPanel.Dock="Right" Margin="10,0,0,0"
+                                        Content="Reset" Click="ResetOptions_Click" ToolTip="Restore the Standard preset. Keep the route."/>
+                                <Border Background="{StaticResource Inset}" Padding="3" CornerRadius="6">
+                                    <UniformGrid Rows="1">
+                                        <RadioButton x:Name="GeneralTab" GroupName="SettingsPage" IsChecked="True" Style="{StaticResource PresetChoice}" Content="Options" Click="SelectTab"/>
+                                        <RadioButton x:Name="TuningTab" GroupName="SettingsPage" Style="{StaticResource PresetChoice}" Content="Parameters" Click="SelectTab"/>
+                                    </UniformGrid>
+                                </Border>
+                            </DockPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <Border Style="{StaticResource Section}" Padding="18,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Physics" Style="{StaticResource Heading}" Margin="0,0,0,5"/>
+                                        <DockPanel>
+                                            <CheckBox x:Name="FloatPhysics" Width="150" Content="Float32 (Y, VY)" IsChecked="{Binding UseFloat32}"
+                                                  ToolTip="Round Y and vertical speed to single precision at start and during movement. Engine rules stay unchanged. Leave off for double precision."/>
+                                            <CheckBox x:Name="VineMode" Content="Jtool GMS physics" Visibility="Collapsed" IsChecked="{Binding UseJtoolPhysics}"
+                                                  ToolTip="Jtool 6.1 YoYoYo (125643). Sticky vines retain horizontal speed. Hold jump and press away to boost. Gravity flips immediately. Platforms resolve before hazards."/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="PhysicsNote" Style="{StaticResource DetailNote}" Visibility="{Binding Visibility, ElementName=VineMode}"
+                                                   Text="Jtool changes vines, gravity and platforms."/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Section}" Padding="18,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Search strategy" Style="{StaticResource Heading}" Margin="0,0,0,5"/>
+                                        <CheckBox x:Name="Optimal" Content="Minimize frames" IsChecked="{Binding UseLayeredBfs}"
+                                                  ToolTip="Run an extra layered search after A* to look for a shorter route. This can take longer."/>
+                                        <CheckBox x:Name="Alternatives" Content="Collect alternative routes" IsChecked="{Binding CollectEqualSolutions}"
+                                                  ToolTip="Collect routes with different jump patterns and show their frame costs."/>
+                                        <CheckBox x:Name="LaunchAssist" Content="Align launch Y" IsChecked="{Binding AlignLaunch}"
+                                                  IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"/>
+                                        <TextBlock x:Name="StrategyNote" Style="{StaticResource DetailNote}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Section}" Padding="18,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Retry strategy" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
+                                        <RadioButton x:Name="NoRetry" GroupName="Retry" Style="{StaticResource RetryChoice}" Click="NoRetry_Click"
+                                                     Content="Single pass"/>
+                                        <RadioButton x:Name="PrecisionRetry" GroupName="Retry" Style="{StaticResource RetryChoice}"
+                                                     Content="Precision retry" IsChecked="{Binding RetryPrecision}" IsEnabled="{Binding CanRetryPrecision}"/>
+                                        <RadioButton x:Name="MultiRetry" GroupName="Retry" Style="{StaticResource RetryChoice}"
+                                                     Content="Multi-state retry" IsChecked="{Binding RetryMultiState}" IsEnabled="{Binding CanRetryMultiState}"/>
+                                        <TextBlock x:Name="RetryNote" Style="{StaticResource DetailNote}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Padding="18,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Inputs" Style="{StaticResource Heading}" Margin="0,0,0,5"/>
+                                        <CheckBox x:Name="Simplify" Content="Simplify inputs" IsChecked="{Binding PreferConcise}"
+                                                  ToolTip="Reduce direction changes and redundant jump inputs at the same frame count."/>
+                                        <CheckBox x:Name="NoCactus" Content="Disable cactus" IsChecked="{Binding DisableCactus}"
+                                                  ToolTip="Allow at most one jump release per press."/>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" Width="166"
+                                                      ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>
+                                            <ComboBox x:Name="NudgeCost" SelectedIndex="{Binding NudgeChoice, Mode=TwoWay}" AutomationProperties.Name="A/D usage and cost"
+                                                      IsEnabled="{Binding CanSetNudgePenalty}" ToolTipService.ShowOnDisabled="True">
+                                                <ComboBoxItem Content="Fastest"/><ComboBoxItem Content="Balanced"/><ComboBoxItem Content="High cost"/>
+                                                <ComboBoxItem Content="Setup only" IsEnabled="{Binding CanNudgeSetup}" ToolTipService.ShowOnDisabled="True"
+                                                              ToolTip="A/D only to line up a detected launch. Requires Align launch Y, cactus and a map without apples or vines."/>
+                                            </ComboBox>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer Grid.Row="1" x:Name="TuningScroll" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                            <StackPanel>
+                                <Border Style="{StaticResource Section}" Padding="18,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Search passes" Style="{StaticResource Heading}"/>
+                                        <Border Background="{StaticResource Inset}" Padding="3" Margin="0,8" CornerRadius="6">
+                                            <UniformGrid Rows="1" x:Name="PassChoices">
+                                                <RadioButton x:Name="SinglePass" GroupName="Passes" Content="Single" Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
+                                                <RadioButton x:Name="PrecisionPass" GroupName="Passes" Content="Fine retry"
+                                                             ToolTip="Change only the retry strategy. The Precision preset on the main panel also sets physics and alignment." Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
+                                                <RadioButton x:Name="MultiPass" GroupName="Passes" Content="Multi-state" Style="{StaticResource PresetChoice}" Click="ChoosePasses"
+                                                             IsEnabled="{Binding CanRetryMultiState}" ToolTipService.ShowOnDisabled="True"/>
+                                            </UniformGrid>
+                                        </Border>
+                                        <Grid x:Name="BudgetFields">
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="Total states" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="TotalLimit" AutomationProperties.Name="Total states" ToolTip="Limit for the main A* route, including launch attempts. Alternative routes have separate costs."/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" x:Name="FirstBudgetPanel">
+                                                <TextBlock Text="First pass limit" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="PassLimit" AutomationProperties.Name="First pass limit" ToolTip="Retry from the start after this many accepted states or when the queue is empty."/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock x:Name="BudgetHint" Style="{StaticResource DetailNote}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Section}" Padding="18,12">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <CheckBox x:Name="AutomaticGrid" DockPanel.Dock="Right" Content="Auto retry grid" ToolTip="Use 6 / 8 for sticky vines or cycling apples, 10 / 10 otherwise."/>
+                                            <TextBlock Text="A* parameters" Style="{StaticResource Heading}"/>
+                                        </DockPanel>
+                                        <Grid x:Name="GridFields" Margin="0,5,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="39"/><RowDefinition Height="39"/><RowDefinition Height="39"/></Grid.RowDefinitions>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="First pass"/>
+                                            <TextBlock Grid.Column="3" Style="{StaticResource Caption}" Text="Retry"/>
+                                            <TextBlock Grid.Row="1" Style="{StaticResource Caption}" Text="Y scale"/>
+                                            <TextBlock Grid.Row="2" Style="{StaticResource Caption}" Text="VY scale"/>
+                                            <TextBlock Grid.Row="3" Style="{StaticResource Caption}" Text="Weight" ToolTip="Multiplier for the A* distance estimate. Larger weights favor the goal and may give longer routes."/>
+                                            <TextBox x:Name="FirstYScale" Grid.Row="1" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First Y scale"/>
+                                            <TextBox x:Name="FirstVScale" Grid.Row="2" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First VY scale"/>
+                                            <TextBox x:Name="FirstWeight" Grid.Row="3" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First heuristic weight"/>
+                                            <TextBox x:Name="RetryYScale" Grid.Row="1" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry Y scale"/>
+                                            <TextBox x:Name="RetryVScale" Grid.Row="2" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry VY scale"/>
+                                            <TextBox x:Name="RetryWeight" Grid.Row="3" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry heuristic weight"/>
+                                        </Grid>
+                                        <TextBlock x:Name="GridHint" Style="{StaticResource DetailNote}" Foreground="{StaticResource GoalColor}"/>
+                                        <TextBlock Style="{StaticResource DetailNote}" Text="Scale is bins per unit (1–1000). Finer grids use more memory. Weight (1–100) favors the goal as it increases."/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Padding="18,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Candidates" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
+                                        <DockPanel x:Name="SlotPanel" Margin="0,0,0,6">
+                                            <ComboBox x:Name="Slots" DockPanel.Dock="Right" Width="104" AutomationProperties.Name="States per key">
+                                                <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="4"/>
+                                            </ComboBox>
+                                            <TextBlock Text="States per key near obstacles" Style="{StaticResource Caption}" ToolTip="Multi-state retry splits keys by projected rows. Two uses the 3-frame row, four also uses the 8-frame row."/>
+                                        </DockPanel>
+                                        <DockPanel>
+                                            <TextBox x:Name="RouteCount" DockPanel.Dock="Right" Width="104" IsEnabled="{Binding CollectEqualSolutions}"
+                                                     AutomationProperties.Name="Maximum routes" ToolTip="Request 2 to 64 routes. Additional passes take extra time."/>
+                                            <CheckBox Content="Collect routes (max)" x:Name="CollectRoutes" IsChecked="{Binding CollectEqualSolutions}" ToolTip="Collect alternative routes. Turns off multi-state retry and launch alignment."/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="CandidateHint" Style="{StaticResource DetailNote}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <Border Grid.Row="2" Padding="18,12" Style="{StaticResource Section}" BorderThickness="0,1,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="ParameterError" Foreground="{StaticResource ErrorColor}" TextWrapping="Wrap" Margin="0,0,0,7"
+                                           Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                <DockPanel>
+                                    <Button x:Name="DoneSettings" Content="‹  Route" Click="Settings_Click" Style="{StaticResource SidebarAction}" MinHeight="36"
+                                            Width="88" Margin="0,0,10,0" ToolTip="Back to the route · Esc or Ctrl+,"/>
+                                    <Button x:Name="RunSettings" IsEnabled="{Binding IsEnabled, ElementName=RunButton}" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="Start search · F5 or Ctrl+Enter" AutomationProperties.Name="Start search" AutomationProperties.AcceleratorKey="F5">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Start search"/>
+                                            <Border BorderBrush="#906523" CornerRadius="3" BorderThickness="1" Margin="10,0,0,0" Padding="5,0">
+                                                <TextBlock Text="F5" FontSize="12" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
         <Border Grid.Row="2" Style="{StaticResource Section}" BorderThickness="0,1,0,0" Padding="20,4" Height="33">
             <DockPanel>
-                <Button x:Name="CancelSearch" DockPanel.Dock="Right" Visibility="Collapsed" Margin="14,0,0,0"
-                        Content="Cancel" Click="Cancel_Click" Padding="12,0" MinHeight="24" ToolTip="Stop the current search or batch"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Caption}" Text="Nodes" Margin="20,0,8,0"/>
                     <TextBlock x:Name="NodeCount" FontFamily="{StaticResource Numeric}" Text="—" VerticalAlignment="Center"

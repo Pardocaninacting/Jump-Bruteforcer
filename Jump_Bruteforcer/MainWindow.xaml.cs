@@ -33,13 +33,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeParameters();
         ApplePicker.ItemsSource = Enumerable.Range(0, AppleClock.Period + 2).Select(AppleClock.Label).ToArray();
         Closed += (_, _) => running?.Cancel();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         search = new Search((200, 200), (300, 300), new CollisionMap(new Dictionary<(int, int), CollisionType>(), null));
         search.PropertyChanged += SearchChanged;
-        DataContextChanged += (_, _) => UpdateOptionHints();
+        DataContextChanged += (_, _) => RefreshSetup();
         DataContext = search;
         foreach (var field in new[] { StartXField, StartYField, GoalXField, GoalYField, SpeedField })
             field.TextChanged += RouteEdited;
@@ -61,22 +62,21 @@ public partial class MainWindow : Window
     private void SearchChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Search.AppleStart)) UpdateMapImage();
-        if (e.PropertyName is nameof(Search.CanAlignLaunch) or nameof(Search.AllowNudge))
-            UpdateOptionHints();
         if (e.PropertyName == nameof(Search.PlayerPath)) UpdateFrameDots();
-        if (busy || !hasResults) return;
-        if (e.PropertyName is nameof(Search.SelectedCandidateIndex))
+        if (e.PropertyName == nameof(Search.SelectedCandidateIndex) && hasResults && !busy)
         {
             SolutionText.ScrollToHome();
             CopyMacroButton.IsEnabled = search.Macro.Length > 0;
         }
-        if (e.PropertyName is nameof(Search.StartX) or nameof(Search.StartY) or nameof(Search.GoalX)
-            or nameof(Search.GoalY) or nameof(Search.StartingVSpeed) or nameof(Search.DisableCactus)
-            or nameof(Search.AllowNudge) or nameof(Search.NudgePenalty) or nameof(Search.PreferConcise)
+        bool routeChanged = e.PropertyName is nameof(Search.StartX) or nameof(Search.StartY) or nameof(Search.GoalX)
+            or nameof(Search.GoalY);
+        bool settingsChanged = e.PropertyName is nameof(Search.Tuning) or nameof(Search.StartingVSpeed) or nameof(Search.DisableCactus)
+            or nameof(Search.AllowNudge) or nameof(Search.SetupOnly) or nameof(Search.NudgePenalty) or nameof(Search.PreferConcise)
             or nameof(Search.CandidateCount) or nameof(Search.UseLayeredBfs)
-            or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision)
-            or nameof(Search.AppleStart))
-            ClearResult();
+            or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision) or nameof(Search.RetryMultiState)
+            or nameof(Search.AppleStart) or nameof(Search.UseJtoolPhysics);
+        if (settingsChanged) RefreshSetup();
+        if (!busy && hasResults && (routeChanged || settingsChanged)) ClearResult();
     }
 
     private void UpdateOptionHints()
@@ -89,16 +89,24 @@ public partial class MainWindow : Window
 
         string? exitOptimalMode = search.UseLayeredBfs ? "Turn off Minimize frames." : null;
         LaunchAssist.ToolTip = Hint(
-            "Scan straight jumps from this column for a unique launch height.\nInclude the alignment in the route from your original start.",
+            "Scan for a precise straight jump here or after reaching a narrow passage.\n" +
+            "Intermediate alignment needs cactus enabled. Some launch columns also need A/D.\n" +
+            "The route includes all inputs from the original start.",
+            search.CollisionMap.HasVines ? "Launch alignment is unavailable on maps with vines." : null,
             search.UseFloat32 ? null : "Turn on Float32 (Y, VY).",
             exitOptimalMode,
             search.CollectEqualSolutions ? "Turn off Collect alternative routes." : null,
             search.StartingVSpeed == 0 ? null : "Set Initial vertical speed to 0.");
         PrecisionRetry.ToolTip = Hint(
-            "Retry an exhausted A* search with finer Y and speed keys.\nAll primary passes share one million states, including any launch attempt.",
+            $"Retry with a separate Y and VY grid. All primary passes share {SearchSetup.Count(search.PrecisionBudget)} states.",
             exitOptimalMode);
+        MultiRetry.ToolTip = Hint(
+            $"Retry after exhaustion or {SearchSetup.Count(search.FirstPassBudget)} states.\n" +
+            $"Keep up to {search.Tuning.Slots} states per key near obstacles. {SearchSetup.Count(search.MultiStateBudget)} states total. May use several GB.",
+            exitOptimalMode,
+            search.CollectEqualSolutions ? "Turn off Collect alternative routes." : null);
         NudgeCost.ToolTip = Hint(
-            "Choose how much extra cost A* assigns to each A/D nudge.",
+            "Setup only permits A/D while walking to a detected launch column.\nThe other choices allow A/D during the whole search at different costs.",
             search.AllowNudge ? null : "Turn on Allow A/D (d-trick).",
             exitOptimalMode);
     }
@@ -106,6 +114,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        ExpandSolution(false);
         tracks = null;
         InspectButton.IsEnabled = false;
         search.Candidates.Clear();
@@ -116,7 +125,6 @@ public partial class MainWindow : Window
         CopyMacroButton.IsEnabled = VisitsView.IsEnabled = HeuristicView.IsEnabled = false;
         ImageHeatMap.Source = null;
         MapView.IsChecked = true;
-        SolutionHint.Visibility = Visibility.Visible;
         SetStatus("Ready to search", "GoalColor");
     }
 
@@ -126,13 +134,15 @@ public partial class MainWindow : Window
     private void ShowMap(Map map, string name)
     {
         ClearResult();
-        Inspector.ScrollToTop();
+        if (SettingsPanel.IsVisible) ShowSettings(false);
         FileName.Text = name;
         mapA = CollisionImage.ForDisplay(map.Bmp);
         mapB = map.AppleFrameB == null ? null : CollisionImage.ForDisplay(map.AppleFrameB);
         search.CollisionMap = map.CollisionMap;
+        if (!map.HasJtoolObjects) search.UseJtoolPhysics = false;
+        VineMode.Visibility = map.HasJtoolObjects ? Visibility.Visible : Visibility.Collapsed;
         AppleRow.Visibility = mapB == null ? Visibility.Collapsed : Visibility.Visible;
-        OptionsPanel.MinHeight = mapB == null ? 688 : 724;
+        RefreshSetup();
         UpdateMapImage();
         if (map.hasPlayerStart) (search.StartX, search.StartY) = map.PlayerStart;
         if (map.hasWarp) (search.GoalX, search.GoalY) = map.Warp;
@@ -160,10 +170,15 @@ public partial class MainWindow : Window
 
     private async void ButtonStartSearch_Click(object sender, RoutedEventArgs e)
     {
-        if (busy || ImageJMap.Source == null) return;
+        if (busy || ImageJMap.Source == null || !ParametersValid()) return;
+        // Keyboard shortcuts do not move focus, so commit the active coordinate first.
+        if (Keyboard.FocusedElement is TextBox field &&
+            (field == StartXField || field == StartYField || field == GoalXField || field == GoalYField))
+            field.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         if (!ValidStart() || Validation.GetHasError(GoalXField) || Validation.GetHasError(GoalYField)
             || Validation.GetHasError(SpeedField) || !double.IsFinite(search.Physics.Store(search.StartingVSpeed)))
         {
+            if (SettingsPanel.IsVisible) ShowSettings(false);
             SetStatus("Check the coordinates and initial speed. X ranges from 0 to 800 and Y from 0 to 608.", "ErrorColor");
             return;
         }
@@ -183,15 +198,27 @@ public partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
-        Toolbar.IsEnabled = WorkArea.IsEnabled = !value;
-        CancelSearch.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        if (value)
+        {
+            if (SettingsPanel.IsVisible) ShowSettings(false);
+            ExpandSolution(false);
+            ShowProgress("Preparing map", 0);
+        }
+        Toolbar.IsEnabled = MapColumn.IsEnabled = RoutePanel.IsEnabled = !value;
+        OpenSettings.IsEnabled = Presets.IsEnabled = !value;
+        CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        RunButton.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+        // LayoutResult needs the available height when the worker returns, even during progress.
+        SolutionPanel.Visibility = value ? Visibility.Hidden : Visibility.Visible;
         CancelSearch.IsEnabled = value;
-        RunButton.Content = value ? "Searching…" : "Start search";
+        CancelSearch.Content = "Cancel search";
+        RefreshSetup();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         CancelSearch.IsEnabled = false;
+        CancelSearch.Content = "Canceling…";
         SetStatus("Canceling…", "Accent");
         running?.Cancel();
     }
@@ -205,6 +232,7 @@ public partial class MainWindow : Window
         {
             if (token.IsCancellationRequested) return;
             SetStatus($"{prefix}{monitor.Phase} · {FileName.Text}", "Accent");
+            ShowProgress(monitor.Phase, monitor.Visited);
             NodeCount.Text = monitor.Visited.ToString("N0");
             Duration.Text = $"{elapsed.Elapsed.TotalSeconds:0.00} s";
         }
@@ -227,34 +255,36 @@ public partial class MainWindow : Window
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        ExpandSolution(false);
         UpdateFrameDots();
         NodeCount.Text = long.TryParse(search.NodesVisited, out var count) ? count.ToString("N0") : search.NodesVisited;
-        SolutionHint.Visibility = Visibility.Collapsed;
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
         SolutionText.ScrollToHome();
         string mode = search.UseFloat32 ? " · float32" : "";
-        if (search.Retried) mode += " · 0.02 retry";
+        if (search.CollisionMap.JtoolPhysics) mode += " · Jtool GMS physics";
+        if (search.Retried) mode += search.RetryMultiState ? " · multi-state retry" : $" · {search.RetryGrid.Label} retry";
         if (search.LaunchY is double height)
-            mode += $" · aligned at F{search.LaunchFrames} · Y {CoordinateText.Exact(height)}";
+            mode += $" · aligned at F{search.LaunchFrames} · X {search.LaunchX} · Y {CoordinateText.Exact(height)}";
         if (search.Candidates.Count == 0)
         {
+            search.Strat = SearchSetup.FailureDetails(search);
             string reason = search.BudgetReached ? "State limit reached · search incomplete"
                 : search.Retried ? "Both A* passes exhausted" : "No route found. Check the endpoints or adjust the search options.";
+            if (search.MissedLaunchColumn) reason += " · Try Allow A/D if supported by your game.";
             SetStatus(reason + mode, "ErrorColor");
             return false;
         }
-        RoutePicker.Visibility = search.Candidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         InspectButton.IsEnabled = true;
         CopyMacroButton.IsEnabled = search.Macro.Length > 0;
-        Inspector.ScrollToBottom();
+        if (Sidebar.ActualHeight < 570 && string.IsNullOrEmpty(prefix)) ExpandSolution(true);
         SetStatus((search.Candidates.Count == 1 ? "Route found" : $"{search.Candidates.Count} routes found") + mode, "GoalColor");
         return true;
     }
 
     private async void BruteforceProjectButton_Click(object sender, RoutedEventArgs e)
     {
-        if (busy) return;
+        if (busy || !ParametersValid()) return;
         using var dialog = new CommonOpenFileDialog { IsFolderPicker = true, Multiselect = true };
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok) return;
         var rooms = dialog.FileNames.ToArray();
@@ -389,7 +419,7 @@ public partial class MainWindow : Window
 
     private void MapToolbarResized(object sender, SizeChangedEventArgs e)
     {
-        bool narrow = e.NewSize.Width < 730;
+        bool narrow = e.NewSize.Width < 790;
         Grid.SetColumn(ZoomTools, narrow ? 0 : 1);
         ZoomTools.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         Grid.SetRow(ReadoutArea, narrow ? 1 : 0);
@@ -534,9 +564,39 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || selection == null) return;
-        CancelSelection();
-        UpdateProbe(Mouse.GetPosition(MapHost));
+        var modifiers = Keyboard.Modifiers;
+        if ((e.Key == Key.F5 && modifiers == ModifierKeys.None) ||
+            (e.Key == Key.Enter && modifiers == ModifierKeys.Control))
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && !busy && selection == null) ButtonStartSearch_Click(sender, e);
+            return;
+        }
+        if (e.Key == Key.F5 && modifiers == ModifierKeys.Shift && busy)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && CancelSearch.IsEnabled) Cancel_Click(sender, e);
+            return;
+        }
+        if (e.Key == Key.OemComma && modifiers == ModifierKeys.Control && !busy)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat)
+            {
+                if (expandedResult) ExpandSolution(false);
+                ShowSettings(!SettingsPanel.IsVisible);
+            }
+            return;
+        }
+        if (e.Key != Key.Escape) return;
+        if (selection != null)
+        {
+            CancelSelection();
+            UpdateProbe(Mouse.GetPosition(MapHost));
+        }
+        else if (SettingsPanel.IsVisible && !NudgeCost.IsDropDownOpen && !Slots.IsDropDownOpen) ShowSettings(false);
+        else if (expandedResult && !RoutePicker.IsDropDownOpen) ExpandSolution(false);
+        else return;
         e.Handled = true;
     }
 
@@ -629,7 +689,7 @@ public partial class MainWindow : Window
         bool invalid = selection?.Invalid ?? !pick.ValidStart;
         var kind = goal ? GoalKind(pick.X, pick.GoalRow) : CollisionAt(pick.X, pick.StartRow);
         string kindLabel = goal ? GoalDescription(pick.X, pick.GoalRow) : KindName(kind);
-        PixelLabel.Text = $"X {pick.X}  Y {CoordinateText.Exact(pick.StartY)}";
+        PixelLabel.Text = $"X {pick.X}  XA {CoordinateText.XAlign(pick.X)}  Y {CoordinateText.Exact(pick.StartY)}";
         CellLabel.Text = invalid ? (pick.ValidStart ? "No match" : "Outside")
             : selection?.Result.Snapped == true ? "Snapped" : kindLabel;
         CellLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : kind switch
@@ -654,7 +714,7 @@ public partial class MainWindow : Window
             GoalRowLabel.Text = $"Goal {raw.GoalRow} · {GoalDescription(raw.X, raw.GoalRow)}";
             GoalRowLabel.Foreground = (Brush)FindResource("GoalColor");
         }
-        Probe.ToolTip = $"Cursor  X {raw.X}  Y {CoordinateText.Exact(raw.StartY)}\n{StartRowLabel.Text}    {GoalRowLabel.Text}";
+        Probe.ToolTip = $"Cursor  X {raw.X}  XA {CoordinateText.XAlign(raw.X)}  Y {CoordinateText.Exact(raw.StartY)}\n{StartRowLabel.Text}    {GoalRowLabel.Text}";
     }
 
     private CollisionType CollisionAt(int x, int row) =>

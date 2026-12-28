@@ -7,6 +7,9 @@ namespace Jump_Bruteforcer.UI;
 
 internal static class CoordinateText
 {
+    // Use the actual integer position. A wall can change XA even without A/D.
+    internal static int XAlign(int x) => (x % 3 + 3) % 3;
+
     internal static string Exact(double value)
     {
         float single = (float)value;
@@ -16,6 +19,18 @@ internal static class CoordinateText
     }
 
     internal static string Signed(double value) => value > 0 ? "+" + Exact(value) : Exact(value);
+}
+
+// Bind to the editor text so the preview follows each keystroke without
+// committing a partial coordinate to the search.
+internal sealed class XAlignConverter : IValueConverter
+{
+    public object Convert(object value, Type type, object parameter, CultureInfo culture) =>
+        int.TryParse(value as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int x)
+            && (uint)x < Map.WIDTH ? CoordinateText.XAlign(x).ToString(CultureInfo.InvariantCulture) : "—";
+
+    public object ConvertBack(object value, Type type, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }
 
 internal sealed class StartYConverter : IValueConverter

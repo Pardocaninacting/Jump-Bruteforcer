@@ -12,10 +12,11 @@ namespace Jump_Bruteforcer
         private const int MinQuantizedVSpeed = -94;
         private const int MaxQuantizedVSpeed = 94;
         private const int VSpeedCount = MaxQuantizedVSpeed - MinQuantizedVSpeed + 1;
-        // The five physics flags plus the search only jump-released bit.
-        private const int FlagCount = 64;
+        // Five physics flags, no-cactus release state and Jtool jump hold.
+        private const int FlagCount = 128;
 
-        private readonly ulong[]?[] planes = new ulong[FlagCount * VSpeedCount][];
+        // Grow to include the jump latch only for maps using Jtool vines.
+        private ulong[]?[] planes = new ulong[64 * VSpeedCount][];
         private HashSet<ulong>? overflow;
         private readonly HashSet<ulong>? fineKeys;
         // One bit per counter value, including arrivals on the same sprite
@@ -37,10 +38,7 @@ namespace Jump_Bruteforcer
         {
             for (int i = 0; i < planes.Length; i++)
             {
-                if (planes[i] != null)
-                {
-                    Array.Clear(planes[i]);
-                }
+                if (planes[i] is { } plane) Array.Clear(plane);
             }
             overflow?.Clear();
             fineKeys?.Clear();
@@ -75,7 +73,8 @@ namespace Jump_Bruteforcer
             int x = (int)(key & 0x3ffUL);
             int quantizedY = (int)((key >> 10) & 0x1fffUL);
             int quantizedVSpeed = unchecked((int)(uint)(key >> 23));
-            int flags = (int)((key >> 55) & 0xffUL);
+            // Include the high tag so directional vine contacts go to the sparse set.
+            int flags = (int)(key >> 55);
 
             if ((uint)x >= Map.WIDTH || (uint)quantizedY >= QuantizedHeight ||
                 quantizedVSpeed < MinQuantizedVSpeed || quantizedVSpeed > MaxQuantizedVSpeed ||
@@ -85,6 +84,7 @@ namespace Jump_Bruteforcer
             }
 
             int planeIndex = flags * VSpeedCount + quantizedVSpeed - MinQuantizedVSpeed;
+            if (planeIndex >= planes.Length) Array.Resize(ref planes, FlagCount * VSpeedCount);
             ulong[] plane = planes[planeIndex] ?? AllocatePlane(planeIndex);
 
             int bitIndex = quantizedY * Map.WIDTH + x;

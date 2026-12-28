@@ -8,6 +8,23 @@ namespace TestBrute;
 public class TestFrameTrack
 {
     [Fact]
+    public void XAlignEventsFollowPositionsEvenWhenTheKeysDoNotChange()
+    {
+        var points = new[] { 313, 316, 316, 318, 315, 317 }.Select(x => new Point(x, 567)).ToArray();
+        var track = new FrameTrack(new[] { Right, Right, Right, Left, Right }, points, "");
+        track.SetFilter(FrameFilter.XAlignChange);
+        Assert.Equal(1, track.XAlign(0));
+        Assert.Equal(new[] { 3, 5 }, track.Events);
+        Assert.Equal(3, track.Next(1));
+        track.Seek(3);
+        Assert.Equal(0, track.XAlign(3));
+        Assert.Equal(5, track.Next(1));
+        track.Seek(5);
+        Assert.Equal(2, track.XAlign(5));
+        Assert.Equal(3, track.Next(-1));
+    }
+
+    [Fact]
     public void ComparisonFindsDifferentHeightsInTheSameCollisionRow()
     {
         var a = new FrameTrack(new[] { Neutral }, new Point[] { new(), new(410, 407.4f) }, "");

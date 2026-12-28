@@ -28,6 +28,8 @@ namespace Jump_Bruteforcer
         internal ImageSource? AppleFrameB { get; }
         public CollisionMap CollisionMap { get; init; }
         public const int WIDTH = 801, HEIGHT = 609;
+        internal bool HasJtoolObjects => CollisionMap.HasVines || CollisionMap.Platforms.Count > 0 ||
+            Objects.Any(o => o.CollisionType is CollisionType.GravityArrowUp or CollisionType.GravityArrowDown);
         public bool hasPlayerStart { get; init; } = false;
         public (int, int) PlayerStart { get; init; }
         public bool hasWarp { get; init; } = false;
@@ -64,9 +66,13 @@ namespace Jump_Bruteforcer
                 { WarpOwners = warpOwners };
         }
 
+        // An inverted player at the bottom edge probes four rows below the
+        // room. Padding belongs to collision data only, never to player bounds.
+        internal const int MaskHeight = HEIGHT + 4;
+
         private byte[] AppleCells()
         {
-            var cells = new byte[WIDTH * HEIGHT];
+            var cells = new byte[WIDTH * MaskHeight];
             foreach (var apple in Objects)
             {
                 if (apple.ObjectType != ObjectType.Apple) continue;
@@ -74,7 +80,7 @@ namespace Jump_Bruteforcer
                 for (int dx = 0; dx < appleMask.GetLength(0); dx++)
                 {
                     int x = apple.X + dx - 5, y = apple.Y + dy - 8;
-                    if ((uint)x >= WIDTH || (uint)y >= HEIGHT) continue;
+                    if ((uint)x >= WIDTH || (uint)y >= MaskHeight) continue;
                     if (appleMask[dx, dy]) cells[y * WIDTH + x] |= 1;
                     if (appleMaskB[dx, dy]) cells[y * WIDTH + x] |= 2;
                 }
@@ -119,13 +125,13 @@ namespace Jump_Bruteforcer
                          where hitbox[spriteX, spriteY]
                          let x = o.X + spriteX - 5
                          let y = o.Y + spriteY - 8
-                         where 0 <= x && x < WIDTH && 0 <= y && y < HEIGHT
+                         where 0 <= x && x < WIDTH && 0 <= y && y < MaskHeight
                          group new { x, y, o } by (x, y) into pixel
                          select pixel);
-            var collision = new CollisionType[WIDTH, HEIGHT];
+            var collision = new CollisionType[WIDTH, MaskHeight];
             for (int i = 0; i < WIDTH; i++)
             {
-                for (int j = 0; j < HEIGHT; j++)
+                for (int j = 0; j < MaskHeight; j++)
                 {
                     collision[i, j] = CollisionType.None;
                 }
@@ -143,7 +149,7 @@ namespace Jump_Bruteforcer
             }
 
             //vine distance matrix
-            var vineDistances = new VineDistance[WIDTH, HEIGHT, Enum.GetNames(typeof(VineArrayIdx)).Length];
+            var vineDistances = new VineDistance[WIDTH, MaskHeight, Enum.GetNames(typeof(VineArrayIdx)).Length];
             var query2 = from o in Objects
                          where o.ObjectType == ObjectType.VineLeft || o.ObjectType == ObjectType.VineRight
                          select o;
@@ -165,7 +171,7 @@ namespace Jump_Bruteforcer
 
             static void vineDistanceArrayHelper(VineDistance[,,] vineDistances, VineArrayIdx idx, int x, int y, VineDistance distance)
             {
-                if ((uint)x < WIDTH && (uint)y < HEIGHT)
+                if ((uint)x < WIDTH && (uint)y < MaskHeight)
                     vineDistances[x, y, (int)idx] = (VineDistance)Math.Max((byte)distance, (byte)vineDistances[x, y, (int)idx]);
             }
 

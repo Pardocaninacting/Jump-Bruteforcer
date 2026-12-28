@@ -28,19 +28,31 @@ namespace Jump_Bruteforcer
         public int X { get; init; }
         public double Y { get; init; }
         public double VSpeed { get; init; }
-        // Keep the two bytes together through queue transfers. This also keeps
+        // Keep flags, apple counter and vine keys together through queue transfers. This keeps
         // State at four fields so the JIT can promote its fields to registers.
-        internal ushort PackedFlags { get; init; }
+        internal int PackedFlags { get; init; }
         public Bools Flags
         {
             get => (Bools)(byte)PackedFlags;
-            init => PackedFlags = (ushort)((PackedFlags & 0xff00) | (byte)value);
+            init => PackedFlags = (PackedFlags & ~0xff) | (byte)value;
         }
         // Counter used for the next collision event, independent of search cost.
         public byte AppleTick
         {
-            get => (byte)(PackedFlags >> 8);
-            init => PackedFlags = (ushort)((PackedFlags & 0xff) | (value << 8));
+            get => (byte)((PackedFlags >> 8) & 31);
+            init => PackedFlags = (PackedFlags & ~0x1f00) | ((value & 31) << 8);
+        }
+        internal Input VineInput
+        {
+            get => (Input)((PackedFlags >> 13) & 7);
+            init => PackedFlags = (PackedFlags & ~0xe000) | (((int)value & 7) << 13);
+        }
+        // The queue packs X into ten bits. The remaining 22 hold flags (8),
+        // apple tick (5), held keys (3) and signed horizontal speed (6).
+        internal int VineSpeed
+        {
+            get => PackedFlags >> 16;
+            init => PackedFlags = (PackedFlags & 0xffff) | (value << 16);
         }
         public int RoundedY { get { return (int)Math.Round(Y); } }
 
@@ -123,9 +135,13 @@ namespace Jump_Bruteforcer
                 : GetNeighborCandidates<StaticMap>(currentState, CollisionMap, neighbors, trackJumpReleased, ignoreFacing, physics, fine);
 
         internal static int GetNeighborCandidates<TTiming>(State currentState, CollisionMap CollisionMap, NeighborCandidate[] neighbors,
-            bool trackJumpReleased, bool ignoreFacing, PhysicsMode physics, bool fine = false, Action? onAppleBlock = null)
+            bool trackJumpReleased, bool ignoreFacing, PhysicsMode physics, bool fine = false, Action? onAppleBlock = null,
+            StateGrid grid = default, bool suppressNudges = false)
             where TTiming : struct, IMapTiming
         {
+            if (grid == default) grid = fine ? StateGrid.Fine : StateGrid.Normal;
+            bool wide = grid.Wide;
+            bool nudges = Player.AllowNudge && !suppressNudges;
             int neighborCount = 0;
             PlayerUpdateContext updateContext = Player.PrepareUpdateContext(currentState, CollisionMap);
             EmitGroups(CollisionMap, neighbors, Input.Neutral, Input.Left, Input.Right, ref neighborCount);
@@ -135,14 +151,17 @@ namespace Jump_Bruteforcer
             double checkOffset = globalGravInverted ? -1 : 1;
             // Releasing a jump key that is not held is what makes a cactus strat possible.
             bool jumpHeld = !trackJumpReleased || (currentState.Flags & Bools.JumpReleased) == Bools.None;
-            if (jumpHeld && Math.Sign(currentState.VSpeed) == -checkOffset)
+            bool onVine = CollisionMap.JtoolVines && updateContext.VineSpaceFree &&
+                (updateContext.Vines.LeftFacingRight != VineDistance.FAR || updateContext.Vines.RightFacingRight != VineDistance.FAR);
+            if (jumpHeld && (Math.Sign(currentState.VSpeed) == -checkOffset ||
+                (onVine && (currentState.VineInput & Input.Jump) != 0)))
             {
                 EmitGroups(CollisionMap, neighbors, Input.Release, Input.Left | Input.Release, Input.Right | Input.Release, ref neighborCount);
             }
 
-            // When Jump cannot mutate this state, all six Jump variants produce
-            // states already emitted by the normal or Release groups above.
-            if (Player.JumpCanChangeState(currentState, updateContext))
+            // A vine can boost on a jump press even after the air jump is spent.
+            // Away from vines an otherwise inert press can wait until contact.
+            if (onVine || Player.JumpCanChangeState(currentState, updateContext))
             {
                 EmitGroups(CollisionMap, neighbors, Input.Jump, Input.Left | Input.Jump, Input.Right | Input.Jump, ref neighborCount);
                 EmitGroups(CollisionMap, neighbors, Input.Jump | Input.Release, Input.Left | Input.Jump | Input.Release, Input.Right | Input.Jump | Input.Release, ref neighborCount);
@@ -163,7 +182,7 @@ namespace Jump_Bruteforcer
             {
                 EmitGroup(collisionMap, candidates, middle, left, right, 0, ref count);
                 // This is the same y + gravity probe used for the jump check.
-                if (!Player.AllowNudge || (updateContext.JumpCollision & (CollisionType.Solid | CollisionType.Platform)) == 0)
+                if (!nudges || (updateContext.JumpCollision & (CollisionType.Solid | CollisionType.Platform)) == 0)
                 {
                     return;
                 }
@@ -192,7 +211,7 @@ namespace Jump_Bruteforcer
                 // The whole group shares the same Jump/Release bits. Quantize
                 // Y and V once for the middle and any free horizontal shifts.
                 if (trackJumpReleased) middleResult = TrackJumpReleased(middleResult, middle);
-                ulong vertical = VerticalKey(middleResult, fine);
+                ulong vertical = VerticalKey(middleResult, grid, wide);
                 AddCandidate(candidates, middleResult, middle, vertical, ref count);
 
                 // After the facing flip the step re-reads the vine distances with the *new*
@@ -237,7 +256,12 @@ namespace Jump_Bruteforcer
 
                 Bools flags = sign > 0 ? middleResult.Flags | Bools.FacingRight : middleResult.Flags & ~Bools.FacingRight;
                 derived = new State { X = x, Y = middleResult.Y, VSpeed = middleResult.VSpeed, Flags = flags,
+                    VineInput = collisionMap.JtoolVines
+                        ? collisionMap.VineKeys(x, middleResult.Y, flags, middleResult.VineInput | (sign > 0 ? Input.Right : Input.Left))
+                        : Input.Neutral,
                     AppleTick = TTiming.HasApples ? middleResult.AppleTick : (byte)0 };
+                if ((derived.VineInput & (Input.Left | Input.Right)) != 0)
+                    derived = derived with { VineSpeed = x - currentState.X };
                 return true; // Same Y as the already checked middle result.
             }
 
@@ -249,12 +273,12 @@ namespace Jump_Bruteforcer
                     return;
                 }
                 if (trackJumpReleased) state = TrackJumpReleased(state, input);
-                AddCandidate(candidates, state, input, VerticalKey(state, fine), ref count);
+                AddCandidate(candidates, state, input, VerticalKey(state, grid, wide), ref count);
             }
 
             void AddCandidate(NeighborCandidate[] candidates, in State state, Input input, ulong vertical, ref int count)
             {
-                ulong key = CompleteKey(vertical, state.X, state.Flags, ignoreFacing, fine);
+                ulong key = CompleteKey(vertical, state, ignoreFacing, wide);
                 for (int i = 0; i < count; i++)
                 {
                     if (candidates[i].Key == key)
@@ -324,8 +348,7 @@ namespace Jump_Bruteforcer
             }
 
             return State.X == other.State.X & ApproximatelyEquals(State.Y, other.State.Y) &
-            ApproximatelyEquals(State.VSpeed, other.State.VSpeed) & State.Flags == other.State.Flags &
-            State.AppleTick == other.State.AppleTick;
+            ApproximatelyEquals(State.VSpeed, other.State.VSpeed) & State.PackedFlags == other.State.PackedFlags;
         }
 
         private static double Quantize(double a)
@@ -354,34 +377,41 @@ namespace Jump_Bruteforcer
         public static ulong StateKey(State state) => StateKey(state, ignoreFacing: false);
 
         public static ulong StateKey(State state, bool ignoreFacing, bool fine = false) =>
-            CompleteKey(VerticalKey(state, fine), state.X, state.Flags, ignoreFacing, fine);
+            StateKey(state, ignoreFacing, fine ? StateGrid.Fine : StateGrid.Normal);
 
-        private static ulong CompleteKey(ulong vertical, int x, Bools flags, bool ignoreFacing, bool fine)
-        {
-            Debug.Assert((uint)x <= 0x3ff);
-            return vertical | ((uint)x & 0x3ffu) | ((ulong)NormalizeFlags(flags, ignoreFacing) << (fine ? 57 : 55));
-        }
+        internal static ulong StateKey(in State state, bool ignoreFacing, StateGrid grid) =>
+            CompleteKey(VerticalKey(state, grid, grid.Wide), state, ignoreFacing, grid.Wide);
 
-        private static ulong VerticalKey(in State state, bool fine)
+        internal static ulong CompleteKey(ulong vertical, in State state, bool ignoreFacing, bool fine)
         {
-            if (fine)
+            Debug.Assert((uint)state.X <= 0x3ff);
+            ulong flags = (byte)NormalizeFlags(state.Flags, ignoreFacing);
+            var held = state.VineInput;
+            if ((held & (Input.Left | Input.Right)) != 0 || (fine && held != Input.Neutral))
             {
-                // 10 bits X, 15 bits Y (608 * 50), signed 32 bits V, 6 flag bits.
-                // This layout belongs to the retry hash set, never the coarse bitmap.
-                int y = (int)Math.Round(state.Y * 50);
-                int v = (int)Math.Round(state.VSpeed * 50);
-                Debug.Assert((uint)y < (1u << 15));
-                return ((ulong)(uint)y << 10) | ((ulong)(uint)v << 25);
+                // The high tag is disjoint from the bitmap and ordinary fine keys.
+                // The widest Y field leaves 18 signed speed bits for post-step vine motion.
+                Debug.Assert(Math.Abs(state.VSpeed) < 1000 && state.VineSpeed is >= -32 and < 32);
+                return (1UL << 63) | ((ulong)held << 60) | ((ulong)(state.VineSpeed & 63) << 54) |
+                    (flags << 48) | (vertical & 0x0000ffffffffffffUL) | (uint)state.X;
             }
-            int quantizedY = (int)Quantize(state.Y);
-            int quantizedVSpeed = (int)Quantize(state.VSpeed);
-
-            // Search states are in bounds: X needs 10 bits and Y*10 needs
-            // 13 bits. VSpeed keeps its full signed 32-bit representation.
-            Debug.Assert((uint)quantizedY <= 0x1fff);
-            return (((ulong)(uint)quantizedY & 0x1fffUL) << 10) | ((ulong)(uint)quantizedVSpeed << 23);
+            if ((held & Input.Jump) != 0) flags |= 64;
+            return vertical | (uint)state.X | (flags << (fine ? 57 : 55));
         }
-        
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private static ulong VerticalKey(in State state, StateGrid grid, bool wide)
+        {
+            uint y = (uint)(int)Math.Round(state.Y * grid.Y);
+            uint v = unchecked((uint)(int)Math.Round(state.VSpeed * grid.VY));
+            // The bitmap reads the original 13-bit Y field. Wide grids use a hash
+            // set, leaving bits 57..62 for flags. No grids mix within a pass.
+            if (!wide) return ((ulong)y << 10) | ((ulong)v << 23);
+            if (grid.Y <= 50) return ((ulong)y << 10) | ((ulong)v << 25);
+            // Up to 608,000 rows fit 20 bits. Preserve 27 signed bits of speed.
+            return ((ulong)y << 10) | ((ulong)(v & 0x07ffffffu) << 30);
+        }
+
         public override string ToString() => $"{{State: {JsonSerializer.Serialize(State)}}}";
     }
 }

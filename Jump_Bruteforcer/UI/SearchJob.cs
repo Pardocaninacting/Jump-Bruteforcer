@@ -13,10 +13,13 @@ internal static class SearchJob
         var map = source.CollisionMap;
         double speed = source.StartingVSpeed;
         bool optimal = source.UseLayeredBfs, concise = source.PreferConcise;
-        bool noCactus = source.DisableCactus, collect = source.CollectEqualSolutions;
+        bool noCactus = source.DisableCactus;
+        int candidates = source.CandidateCount;
+        var tuning = source.Tuning;
         int penalty = source.NudgePenalty;
+        bool setupOnly = source.SetupOnly;
         bool single = source.UseFloat32, retry = source.RetryPrecision, align = source.AlignLaunch;
-        int budget = source.PrecisionBudget;
+        bool jtoolPhysics = source.UseJtoolPhysics, multi = source.RetryMultiState;
         int appleStart = source.AppleStart;
 
         return Task.Run(() =>
@@ -27,14 +30,17 @@ internal static class SearchJob
                 StartingVSpeed = speed,
                 AppleStart = appleStart,
                 UseFloat32 = single,
+                UseJtoolPhysics = jtoolPhysics,
                 UseLayeredBfs = optimal,
-                CollectEqualSolutions = collect,
+                Tuning = tuning,
+                CandidateCount = candidates,
                 RetryPrecision = retry,
+                RetryMultiState = multi,
                 AlignLaunch = align,
-                PrecisionBudget = budget,
                 DisableCactus = noCactus,
                 PreferConcise = concise,
-                NudgePenalty = penalty
+                NudgePenalty = penalty,
+                SetupOnly = setupOnly
             };
             run.RunAStar();
             monitor.Cancellation.ThrowIfCancellationRequested();

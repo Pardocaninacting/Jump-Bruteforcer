@@ -49,14 +49,14 @@ internal static class InputSimplifier
 
     internal static List<Input> Simplify(List<Input> inputs, State root, CollisionMap map,
         (int x, int y) goal, PhysicsMode physics, int prefix, CancellationToken cancellation,
-        IReadOnlySet<(int Depth, Input Mask)>? exclusions = null)
+        IReadOnlySet<(int Depth, Input Mask)>? exclusions = null, bool exactEnd = false)
     {
         if (prefix >= inputs.Count) return inputs;
         var result = new List<Input>(inputs);
         var current = new List<Arrival>();
         var next = new List<Arrival>();
         var links = new List<PathLink>();
-        var winners = new Dictionary<(int X, bool Facing, Input Direction), int>();
+        var winners = new Dictionary<(int X, bool Facing, Input Direction, int VineSpeed), int>();
         State reference = root;
         bool timed = map.HasApples && root.AppleTick < AppleClock.Period;
         bool hasWarp = map.goalPixels.Count != 0;
@@ -79,7 +79,7 @@ internal static class InputSimplifier
                 bool both = timed && SurvivesOtherPhase(reference, inputs[i], map, physics);
                 if (Player.Update(reference, inputs[i], map, physics) is not State target) return inputs;
                 reference = target;
-                bool warpFinish = i == inputs.Count - 1 && hasWarp && map.onWarp(target.X, target.Y);
+                bool warpFinish = i == inputs.Count - 1 && hasWarp && map.OnWarp(target);
                 next.Clear();
                 winners.Clear();
                 foreach (var parent in current)
@@ -101,13 +101,14 @@ internal static class InputSimplifier
                         }
                         else
                         {
-                            if (hasWarp && map.onWarp(state.X, state.Y)) continue;
-                            if (i + 1 == end && (end == inputs.Count
-                                ? !map.ReachesGoal(state.X, state.RoundedY, goal)
-                                : state.X != target.X || (map.HasVines && state.Flags != target.Flags))) continue;
+                            if (hasWarp && map.OnWarp(state)) continue;
+                            if (i + 1 == end && (end == inputs.Count && !exactEnd
+                                ? !map.ReachesGoal(state, goal)
+                                : state.X != target.X || (map.HasVines &&
+                                    (state.Flags != target.Flags || state.VineInput != target.VineInput || state.VineSpeed != target.VineSpeed)))) continue;
                         }
 
-                        var key = (state.X, map.HasVines && (state.Flags & Bools.FacingRight) != 0, direction);
+                        var key = (state.X, map.HasVines && (state.Flags & Bools.FacingRight) != 0, direction, state.VineSpeed);
                         var score = parent.Score.Append(parent.Input, input, i == 0);
                         if (winners.TryGetValue(key, out int index))
                         {
@@ -135,7 +136,7 @@ internal static class InputSimplifier
             }
         }
 
-        SimplifyVertical(result, root, map, physics, prefix, timed, cancellation, exclusions);
+        if (!exactEnd) SimplifyVertical(result, root, map, physics, prefix, timed, cancellation, exclusions);
         return Measure(result).CompareTo(Measure(inputs)) < 0 ? result : inputs;
     }
 
@@ -148,7 +149,7 @@ internal static class InputSimplifier
         path[0] = root;
         for (int i = 0; i < inputs.Count; i++)
             path[i + 1] = Player.Update(path[i], inputs[i], map, physics)!.Value;
-        bool warpFinish = map.onWarp(path[^1].X, path[^1].Y);
+        bool warpFinish = map.OnWarp(path[^1]);
         for (int i = prefix; i < inputs.Count; i++)
         {
             if ((inputs[i] & vertical) == 0) continue;
@@ -205,7 +206,7 @@ internal static class InputSimplifier
                 Input input = tail ? inputs[j] & ~vertical : j == from ? inputs[j] & ~Input.Release : inputs[j];
                 if (j == press) input |= Input.Jump;
                 if (Player.Update(state, input, map, physics) is not State step || !Player.IsAlive(step)) return -1;
-                if (map.onWarp(step.X, step.Y) && (j != inputs.Count - 1 || !warpFinish)) return -1;
+                if (map.OnWarp(step) && (j != inputs.Count - 1 || !warpFinish)) return -1;
                 if (timed && !SurvivesOtherPhase(state, input, map, physics) &&
                     SurvivesOtherPhase(path[j], inputs[j], map, physics)) return -1;
                 state = step;

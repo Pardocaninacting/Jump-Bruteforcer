@@ -198,7 +198,7 @@ public partial class FrameInspector : Window
                 var reference = comparison.Reference;
                 var pos = reference.Points[other];
                 string symbols = string.Concat(reference.Lanes.Where(l => (reference.Keys(other) & l) != 0).Select(FrameTape.Symbol));
-                ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  Y {CoordinateText.Exact(pos.Y)}   {(symbols.Length == 0 ? "—" : symbols)}";
+                ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  XA {reference.XAlign(other)}  Y {CoordinateText.Exact(pos.Y)}   {(symbols.Length == 0 ? "—" : symbols)}";
             }
             else ReferenceInfo.Text = f + comparison.Offset < 0 ? "Before reference start" : "Reference ended";
         }
@@ -214,6 +214,15 @@ public partial class FrameInspector : Window
         Digits.Frame = f;
         EventText.Text = f == 0 ? "Initial state" : SearchOutput.GetInputName(keys);
         XValue.Text = "X " + point.X;
+        int xa = track.XAlign(f);
+        XAValue.Text = $"XA {xa}";
+        XAValue.ToolTip = "Horizontal alignment (X mod 3)";
+        if (f > 0 && track.XAlign(f - 1) != xa)
+        {
+            string change = $"XA {track.XAlign(f - 1)} → {xa}";
+            XAValue.ToolTip = change;
+            EventText.Text = $"{change} · {EventText.Text}";
+        }
         if (track.Alignment is { } result)
         {
             var state = result.Frames[f];

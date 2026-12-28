@@ -95,7 +95,8 @@ namespace Jump_Bruteforcer
             int onPlatformOffset = kidUpsidedown ? -4 : 4;
             double checkY = state.Y + (globalGravInverted ? -1 : 1);
 
-            VineDistances vines = collisionMap.HasVines ? collisionMap.GetVineDistances(state.X, state.Y) : default;
+            VineDistances vines = collisionMap.HasVines ? collisionMap.GetVineDistances(
+                state.X, state.Y + (collisionMap.JtoolVines && kidUpsidedown ? 4 : 0)) : default;
             // This probe can only preserve an existing OnPlatform flag.
             bool onPlatformCollision = (state.Flags & Bools.OnPlatform) != 0 && (collisionMap.GetCollisionTypes(
                 state.X, state.Y + onPlatformOffset, kidUpsidedown) & CollisionType.Platform) != CollisionType.None;
@@ -145,37 +146,44 @@ namespace Jump_Bruteforcer
             bool kidUpsidedown = (state.Flags & Bools.ParentInvertedGravity) == Bools.ParentInvertedGravity; //TODO replace with the correct calculation
             bool usePreparedContext = true;
 
+            bool jtool = collisionMap.JtoolVines;
+            Input held = Input.Neutral;
+            if (jtool)
+            {
+                held = input & (Input.Left | Input.Right);
+                if ((input & Input.Release) == 0) held |= (state.VineInput | input) & Input.Jump;
+            }
+
             // mutate state variables here:
             //step event:
             beginningOfStepEvent:
             int h = (input & Input.Left) == Input.Left ? -1 : 0;
             h = (input & Input.Right) == Input.Right ? 1 : h;
-            //vines
-            bool facingRight = (flags & Bools.FacingRight) == Bools.FacingRight;
-            VineDistance vineLDistanace = usePreparedContext
-                ? context.Vines.Left(facingRight)
-                : collisionMap.GetVineDistance(x, y, ObjectType.VineLeft, facingRight);
-            VineDistance vineRDistance = usePreparedContext
-                ? context.Vines.Right(facingRight)
-                : collisionMap.GetVineDistance(x, y, ObjectType.VineRight, facingRight);
-            if (h != 0)
+            var vines = usePreparedContext ? context.Vines : collisionMap.GetVineDistances(
+                x, y + (jtool && kidUpsidedown ? 4 : 0));
+            bool facingRight = (flags & Bools.FacingRight) != 0;
+            var left = vines.Left(facingRight);
+            var right = vines.Right(facingRight);
+            bool free = usePreparedContext ? context.VineSpaceFree :
+                PlaceFree(x, y + (globalGravInverted ? -1 : 1), globalGravInverted, collisionMap);
+            bool onLeft = free && left != VineDistance.FAR;
+            bool onRight = free && right != VineDistance.FAR;
+            if (jtool)
             {
-                if (vineRDistance != VineDistance.EDGE && (vineLDistanace == VineDistance.CORNER || vineLDistanace == VineDistance.FAR))
-                {
-                    flags = h == 1 ? Bools.FacingRight | flags : ~Bools.FacingRight & flags;
-                }
+                // A held direction on a sticky vine leaves hspeed unchanged until a fresh press.
+                if (h != 0 && !onLeft && !onRight)
+                    flags = h > 0 ? flags | Bools.FacingRight : flags & ~Bools.FacingRight;
+                hSpeed = (h == -1 && onRight || h == 1 && onLeft) ? state.VineSpeed : h * PhysicsParams.WALKING_SPEED;
             }
-
-            facingRight = (flags & Bools.FacingRight) == Bools.FacingRight;
-            vineLDistanace = usePreparedContext
-                ? context.Vines.Left(facingRight)
-                : collisionMap.GetVineDistance(x, y, ObjectType.VineLeft, facingRight);
-            vineRDistance = usePreparedContext
-                ? context.Vines.Right(facingRight)
-                : collisionMap.GetVineDistance(x, y, ObjectType.VineRight, facingRight);
-            if (h == -1 && vineRDistance != VineDistance.EDGE || h == 1 && (vineLDistanace == VineDistance.CORNER || vineLDistanace == VineDistance.FAR))
+            else
             {
-                hSpeed = h * PhysicsParams.WALKING_SPEED;
+                if (h != 0 && right != VineDistance.EDGE && left is VineDistance.CORNER or VineDistance.FAR)
+                    flags = h > 0 ? flags | Bools.FacingRight : flags & ~Bools.FacingRight;
+                facingRight = (flags & Bools.FacingRight) != 0;
+                left = vines.Left(facingRight);
+                right = vines.Right(facingRight);
+                if (h == -1 && right != VineDistance.EDGE || h == 1 && left is VineDistance.CORNER or VineDistance.FAR)
+                    hSpeed = h * PhysicsParams.WALKING_SPEED;
             }
             int onPlatformOffset = kidUpsidedown ? -4 : 4;
             bool onPlatformCollision = usePreparedContext
@@ -228,31 +236,35 @@ namespace Jump_Bruteforcer
                     if ((input & Input.NudgeRight) == Input.NudgeRight) hSpeed += 1;
                 }
             }
-            //more vines
-            int vineOffset = globalGravInverted ? -1 : 1;
-            int upsidedownKidVSpeedDirection = globalGravInverted ? -1 : 1;
-            if (vineLDistanace != VineDistance.FAR &&
-                (usePreparedContext ? context.VineSpaceFree : PlaceFree(x, y + vineOffset, globalGravInverted, collisionMap)))
+            if (jtool)
             {
-                vSpeed = 2 * upsidedownKidVSpeedDirection;
-                flags |= Bools.FacingRight;
-                //simplified physics where you always jump off a vinebecause keyboard_check is unimplemented
-                if (h == 1)
+                if (onLeft || onRight)
                 {
-                    vSpeed = -9 * upsidedownKidVSpeedDirection;
-                    hSpeed = 15;
+                    flags = onRight ? flags & ~Bools.FacingRight : flags | Bools.FacingRight;
+                    vSpeed = 2 * vspeedDirection;
+                    Input pressed = input & ~state.VineInput;
+                    if ((onLeft && (pressed & Input.Right) != 0) || (onRight && (pressed & Input.Left) != 0))
+                    {
+                        bool boost = (held & Input.Jump) != 0;
+                        hSpeed = (onRight ? -1 : 1) * (boost ? 15 : PhysicsParams.WALKING_SPEED);
+                        if (boost) vSpeed = -9 * vspeedDirection;
+                    }
                 }
             }
-            if (vineRDistance == VineDistance.EDGE &&
-                (usePreparedContext ? context.VineSpaceFree : PlaceFree(x, y + vineOffset, globalGravInverted, collisionMap)))
+            else if (free)
             {
-                vSpeed = 2 * upsidedownKidVSpeedDirection;
-                flags &= ~Bools.FacingRight;
-                //simplified physics where you always jump off a vinebecause keyboard_check is unimplemented
-                if (h == -1)
+                // Legacy automatic vine jump, including facing-dependent reach.
+                if (left != VineDistance.FAR)
                 {
-                    vSpeed = -9 * upsidedownKidVSpeedDirection;
-                    hSpeed = -15;
+                    flags |= Bools.FacingRight;
+                    vSpeed = (h == 1 ? -9 : 2) * vspeedDirection;
+                    if (h == 1) hSpeed = 15;
+                }
+                if (right == VineDistance.EDGE)
+                {
+                    flags &= ~Bools.FacingRight;
+                    vSpeed = (h == -1 ? -9 : 2) * vspeedDirection;
+                    if (h == -1) hSpeed = -15;
                 }
             }
             //global.grav
@@ -299,9 +311,11 @@ namespace Jump_Bruteforcer
             collided = collisionTypes != CollisionType.None;
             (var currentX, var currentY) = (x,  y);
             int minInstanceNum = 0;
-            CollisionType currentCollision = (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)collisionTypes);
-            while (currentCollision > CollisionType.None)
+            // In Jtool order 125643, resolve a platform before testing the
+            // killer at the new position. The legacy order follows the enum.
+            while (collisionTypes != CollisionType.None)
             {
+                CollisionType currentCollision = collisionMap.HighestPriority(collisionTypes);
                 switch (currentCollision)
                 {
                     case CollisionType.Solid:
@@ -357,14 +371,15 @@ namespace Jump_Bruteforcer
                         return false;
                     case CollisionType.Platform:
                         
-                        Object? platform = collisionMap.GetCollidingPlatform(x, y, minInstanceNum);
+                        int offset = kidUpsidedown && collisionMap.JtoolPhysics ? 4 : 0;
+                        Object? platform = collisionMap.GetCollidingPlatform(x, y + offset, minInstanceNum);
                         while (platform != null)
                         {
                             if (kidUpsidedown)
                             {
                                 if (y - vSpeed / 2 >= platform.Y + 15)
                                 {
-                                    y = platform.Y + 23;
+                                    y = platform.Y + (collisionMap.JtoolPhysics ? 24 : 23);
                                     vSpeed = 0;
                                     flags |= Bools.CanDJump;
                                     flags |= Bools.OnPlatform;
@@ -384,14 +399,24 @@ namespace Jump_Bruteforcer
                             }
 
                             minInstanceNum = platform.instanceNum + 1;
-                            platform = collisionMap.GetCollidingPlatform(x, (int)Math.Round(y), minInstanceNum);
+                            platform = collisionMap.GetCollidingPlatform(x, y + offset, minInstanceNum);
                         }
                         break;
                     case CollisionType.GravityArrowUp:
-                        flags |= Bools.InvertedGravity;
-                        break;
                     case CollisionType.GravityArrowDown:
-                        flags &= ~Bools.InvertedGravity;
+                        bool invert = currentCollision == CollisionType.GravityArrowUp;
+                        if (!collisionMap.JtoolPhysics)
+                        {
+                            flags = invert ? flags | Bools.InvertedGravity : flags & ~Bools.InvertedGravity;
+                        }
+                        else if (kidUpsidedown != invert)
+                        {
+                            const Bools gravityFlags = Bools.InvertedGravity | Bools.ParentInvertedGravity;
+                            kidUpsidedown = invert;
+                            flags = (invert ? flags | gravityFlags : flags & ~gravityFlags) | Bools.CanDJump;
+                            y = physics.Store(y + (invert ? -4 : 4));
+                            vSpeed = 0;
+                        }
                         break;
                     case CollisionType.Water1:
                     case CollisionType.Water3:
@@ -404,24 +429,22 @@ namespace Jump_Bruteforcer
                         break;
 
                 }
-                if ((x,y) != (currentX, currentY))
+                CollisionType remaining = currentCollision - 1;
+                if (currentCollision == CollisionType.Platform && collisionMap.JtoolPhysics)
+                    remaining |= CollisionType.Killer;
+                if ((x, y) != (currentX, currentY))
                 {
-                    //update the collision types we'll check for on this frame
-                    CollisionType nextCollisionTypes = collisionMap.GetCollisionTypes<TTiming>(x, y, kidUpsidedown, state.AppleTick);
-                    currentCollision = (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)nextCollisionTypes % (int)currentCollision);
-                    if (currentCollision == CollisionType.None)
-                        break;
+                    collisionTypes = collisionMap.GetCollisionTypes<TTiming>(x, y, kidUpsidedown, state.AppleTick);
                     (currentX, currentY) = (x, y);
                 }
-                else
-                {
-                    currentCollision = (CollisionType)CollisionMap.UnsetAllBitsExceptMSB((int)collisionTypes % (int)currentCollision);
-                }
-                
+                collisionTypes &= remaining;
             }
 
             next = new State { X = x, Y = y, VSpeed = vSpeed, Flags = flags,
+                VineInput = jtool ? collisionMap.VineKeys(x, y, flags, held) : Input.Neutral,
                 AppleTick = TTiming.HasApples ? AppleClock.Next(state.AppleTick) : (byte)0 };
+            if ((next.VineInput & (Input.Left | Input.Right)) != 0)
+                next = next with { VineSpeed = (int)hSpeed };
             return true;
         }
     }

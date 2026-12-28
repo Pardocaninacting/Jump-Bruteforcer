@@ -29,6 +29,7 @@ public class TestPrecisionWindow
         Assert.True(window.MapHost.IsMouseCaptured);
         Assert.Equal(Visibility.Visible, window.PreviewStartMarker.Visibility);
         Assert.Equal((double)407.4f, window.PreviewStartCircle.Center.Y);
+        Assert.Contains("X 410  XA 2", window.PixelLabel.Text);
         Assert.Contains("Start 407 · Free", window.GoalRowLabel.Text);
         Assert.NotEqual(410, search.StartX);
         Commit(window, MouseButton.Left, floor);
@@ -37,6 +38,12 @@ public class TestPrecisionWindow
         await Dispatcher.Yield(DispatcherPriority.DataBind);
         Assert.Equal(search.StartY, window.StartCircle.Center.Y);
         Assert.Equal("407.399993896484375", window.StartYField.Text);
+        Assert.Equal("2", window.StartXA.Text);
+        window.StartXField.SetCurrentValue(TextBox.TextProperty, "");
+        Assert.Equal("—", window.StartXA.Text);
+        window.StartXField.SetCurrentValue(TextBox.TextProperty, "411");
+        Assert.Equal("0", window.StartXA.Text);
+        window.StartXField.SetCurrentValue(TextBox.TextProperty, "410");
         foreach (var field in new[] { window.StartXField, window.GoalXField, window.GoalYField })
         {
             Assert.Equal(field.FontFamily, window.StartYField.FontFamily);
@@ -79,6 +86,7 @@ public class TestPrecisionWindow
         window.SnapGoal.IsChecked = true;
         Select(window, MouseButton.Right, Screen(window, 476, 343.8));
         Assert.Equal((476, 343), (search.GoalX, search.GoalY));
+        Assert.Equal("2", window.GoalXA.Text);
         Assert.True(window.BeginSelection(MouseButton.Right, floor));
         window.MoveSelection(new Point(-1, 10));
         Assert.Equal(Visibility.Collapsed, window.PreviewGoalMarker.Visibility);
@@ -94,6 +102,7 @@ public class TestPrecisionWindow
         var inspector = new FrameInspector(tracks, search.SelectedCandidateIndex, "tomo.jmap", window.ImageJMap.Source);
         inspector.Show();
         Assert.Equal("Y · double", inspector.Format.Text);
+        Assert.Equal("XA 2", inspector.XAValue.Text);
         Assert.Contains("407.399993896484375", inspector.YValue.Text);
         Capture(inspector, "precision-wpf-frames");
         inspector.Close();
@@ -119,7 +128,283 @@ public class TestPrecisionWindow
         await VerifySimpleRoute(window);
         await VerifySmallViewport(window);
         await VerifyBatchExport(window);
+        await VerifyVineMode(window);
+        await VerifySearchPanel(window);
     });
+
+    private static async Task VerifySearchPanel(MainWindow window)
+    {
+        // Exercise ToggleButton.OnClick as well as the handlers and two-way bindings.
+        static void Click(Control button)
+        {
+            Assert.True(button.IsVisible && button.IsEnabled, button.Name);
+            Call(button, "OnClick");
+            button.UpdateLayout();
+        }
+
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        Call(window, "ShowMap", new Map(new()
+        {
+            new(160, 240, ObjectType.VineLeft), new(600, 400, ObjectType.Apple)
+        }), "vines-and-apples.jmap");
+        var model = (Search)window.DataContext;
+        model.FirstPassBudget = 12_000_000;
+        (model.StartX, model.StartY, model.GoalX, model.GoalY) = (197, 242, 212, 233);
+        model.StartingVSpeed = 1.5;
+        window.ApplePicker.SelectedIndex = 14;
+        window.SnapGoal.IsChecked = false;
+        window.UpdateLayout();
+        Click(window.StandardPreset);
+        Assert.Equal("No state limit", window.BudgetLabel.Text);
+        Assert.True(window.RunButton.TranslatePoint(new Point(0, window.RunButton.ActualHeight),
+            window.Sidebar).Y <= window.Sidebar.ActualHeight);
+        Call(window, "SetBusy", true);
+        Call(window, "ShowProgress", "A* · apple timing", 3000);
+        Assert.False(window.BudgetTrack.IsVisible);
+        Assert.Contains("no state limit", window.ProgressNote.Text);
+        Assert.False(window.OpenSettings.IsEnabled);
+        Click(window.CancelSearch);
+        Assert.False(window.CancelSearch.IsEnabled);
+        Call(window, "SetBusy", false);
+
+        Click(window.UseSuggestedPreset);
+        Assert.True(window.MazePreset.IsChecked);
+        Assert.False(window.AdvicePanel.IsVisible);
+        Assert.True(model.UseFloat32 && model.UseJtoolPhysics && model.RetryMultiState);
+        Assert.True(model.PreferConcise && !model.DisableCactus && !model.AllowNudge);
+        Assert.False(model.UseLayeredBfs || model.CollectEqualSolutions || model.RetryPrecision);
+        Assert.Equal((197, 242d, 212, 233), (model.StartX, model.StartY, model.GoalX, model.GoalY));
+        Assert.Equal(1.5, model.StartingVSpeed);
+        Assert.Equal(14, model.AppleStart);
+        Assert.False(window.SnapGoal.IsChecked);
+        Assert.Equal("150M states", window.BudgetLabel.Text);
+        model.StartingVSpeed = 0;
+        Click(window.OpenSettings);
+        Assert.False(window.LaunchAssist.IsEnabled);
+        Assert.Contains("vine", window.StrategyNote.Text);
+        Click(window.PrecisionRetry);
+        Assert.True(model.RetryPrecision && !model.RetryMultiState);
+        Click(window.MultiRetry);
+        Assert.True(model.RetryMultiState && !model.RetryPrecision);
+        Click(window.NoRetry);
+        Assert.False(model.RetryMultiState || model.RetryPrecision);
+        Click(window.NoCactus);
+        Click(window.DoneSettings);
+        Assert.True(window.CustomLabel.IsVisible);
+        Assert.False(window.MazePreset.IsChecked);
+        Click(window.OpenSettings);
+        Click(window.ResetOptions);
+        Click(window.DoneSettings);
+        Assert.True(window.StandardPreset.IsChecked);
+        Assert.False(model.DisableCactus);
+        Assert.Equal(14, model.AppleStart);
+        Click(window.FinePreset);
+        Assert.True(model.UseFloat32 && model.RetryPrecision && !model.UseJtoolPhysics);
+        Assert.Equal("4M states", window.BudgetLabel.Text);
+        Assert.False(model.AllowNudge || model.AlignLaunch);
+        Assert.Equal(3, model.HeuristicWeight);
+
+        Click(window.MazePreset);
+        Call(window, "SetBusy", true);
+        Call(window, "ShowProgress", "A* · multi-state retry", 75_000_000);
+        Assert.True(window.BudgetTrack.IsVisible);
+        Assert.Equal(0.5, window.BudgetFill.ScaleX);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        Call(window, "SetBusy", false);
+        window.UpdateLayout();
+        Assert.True(window.MazePreset.IsChecked);
+        Assert.True(window.SolutionText.IsVisible);
+        Click(window.BackToSetup);
+        Assert.True(window.RunButton.IsVisible);
+        Click(window.ExpandResult);
+        Assert.False(window.RoutePanel.IsVisible);
+        Assert.True(window.CopyMacroButton.IsEnabled);
+        Click(window.BackToSetup);
+        // A hidden result pane must keep its size while progress is visible. A completed
+        // run at the same window size should reveal the inputs without another resize.
+        window.Width = 1256;
+        window.Height = 828;
+        window.UpdateLayout();
+        Call(window, "SetBusy", true);
+        Call(window, "ClearResult");
+        window.UpdateLayout();
+        Assert.False(window.SolutionPanel.IsVisible);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        Call(window, "SetBusy", false);
+        window.UpdateLayout();
+        Assert.True(window.SolutionText.IsVisible && window.SolutionText.ActualHeight > 0);
+        Assert.True(window.RunButton.IsVisible);
+        Assert.NotEmpty(window.SolutionText.Text);
+        Click(window.OpenSettings);
+        Click(window.DoneSettings);
+        Assert.True(window.SolutionText.IsVisible);
+        Click(window.StandardPreset);
+        Assert.False(window.CopyMacroButton.IsEnabled);
+        void PressF5()
+        {
+            var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.F5)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            window.RaiseEvent(key);
+            Assert.True(key.Handled);
+        }
+
+        async Task WaitForResult()
+        {
+            for (int i = 0; window.CancelSearch.IsVisible && i < 500; i++) await Task.Delay(10);
+            Assert.False(window.CancelSearch.IsVisible);
+            window.UpdateLayout();
+            Assert.True(window.RunButton.IsVisible);
+        }
+
+        Click(window.OpenSettings);
+        Click(window.TuningTab);
+        Click(window.MultiPass);
+        window.TotalLimit.Text = "2k";
+        Assert.True(window.ParameterError.IsVisible);
+        PressF5();
+        Assert.True(window.SettingsPanel.IsVisible);
+        Assert.False(window.CancelSearch.IsVisible);
+        window.PassLimit.Text = "1";
+        window.FirstWeight.Text = "4";
+        window.RetryWeight.Text = "3";
+        Click(window.AutomaticGrid);
+        window.RetryYScale.Text = "85";
+        window.RetryVScale.Text = "8";
+        window.Slots.SelectedIndex = 1;
+        Click(window.GeneralTab);
+        if (window.VineMode.IsChecked != true) Click(window.VineMode);
+        Click(window.FloatPhysics);
+        Click(window.RunSettings);
+        await WaitForResult();
+        model = (Search)window.DataContext;
+        Assert.Equal(2000, model.MultiStateBudget);
+        Assert.True(model.Retried);
+        Assert.Equal(1, model.FirstPassVisited);
+        Assert.Equal(2, model.Tuning.Slots);
+        Assert.Equal(4, model.HeuristicWeight);
+        Assert.Equal(new StateGrid(85, 8), model.RetryGrid);
+        Assert.True(window.CopyMacroButton.IsEnabled);
+        Click(window.OpenSettings);
+        Click(window.TuningTab);
+        Assert.Equal("85", window.RetryYScale.Text);
+        Click(window.ResetOptions);
+        Assert.Equal(SearchTuning.Default, model.Tuning);
+        Assert.True(model.UseFloat32 && model.UseJtoolPhysics && model.RetryMultiState);
+        Click(window.SinglePass);
+        window.TotalLimit.Focus();
+        window.TotalLimit.Text = "3";
+        PressF5();
+        await WaitForResult();
+        model = (Search)window.DataContext;
+        Assert.True(model.BudgetReached);
+        Assert.Equal("3", model.NodesVisited);
+        Assert.Contains("First pass", window.SolutionText.Text);
+        Assert.DoesNotContain("Fine retry", window.SolutionText.Text);
+        Assert.False(window.CopyMacroButton.IsEnabled);
+        Click(window.OpenSettings);
+        Assert.True(window.TuningScroll.IsVisible);
+        Assert.Equal("3", window.TotalLimit.Text);
+        if (window.TotalLimit.IsKeyboardFocused) Assert.Equal("3", window.TotalLimit.SelectedText);
+        Click(window.CollectRoutes);
+        window.RouteCount.Text = "5";
+        Assert.Equal(5, model.CandidateCount);
+        Assert.False(window.MultiPass.IsEnabled);
+        Click(window.CollectRoutes);
+        Assert.Equal(1, model.CandidateCount);
+        Click(window.GeneralTab);
+        Click(window.ResetOptions);
+        Click(window.DoneSettings);
+        Call(window, "ShowMap", TestAppleClock.Tunnel(), "apple.jmap");
+        Assert.False(window.MazePreset.IsVisible || window.AdvicePanel.IsVisible);
+        Click(window.FinePreset);
+        Assert.True(model.AlignLaunch);
+        Assert.False(model.AllowNudge || model.CanNudgeSetup);
+        Click(window.StandardPreset);
+        Call(window, "ShowMap", new Map(new() { new(224, 256, ObjectType.Block) }), "plain.jmap");
+        Click(window.FinePreset);
+        Click(window.OpenSettings);
+        Assert.True(window.LaunchAssist.IsChecked);
+        Assert.True(window.Nudge.IsChecked);
+        Assert.Equal(3, window.NudgeCost.SelectedIndex);
+        Assert.True(((ComboBoxItem)window.NudgeCost.Items[3]).IsEnabled);
+        Click(window.TuningTab);
+        Assert.Equal("4M", window.TotalLimit.Text);
+        Assert.Equal("3", window.FirstWeight.Text);
+        Assert.Equal("3", window.RetryWeight.Text);
+        window.FirstWeight.Text = "1";
+        Assert.False(window.FinePreset.IsChecked);
+        window.FirstWeight.Text = "3";
+        Assert.True(window.FinePreset.IsChecked);
+        Click(window.GeneralTab);
+        Click(window.LaunchAssist);
+        Assert.False(window.Nudge.IsChecked);
+        Assert.False(((ComboBoxItem)window.NudgeCost.Items[3]).IsEnabled);
+        Click(window.ResetOptions);
+        Click(window.DoneSettings);
+        Assert.True(window.StandardPreset.IsChecked);
+
+        // Optional local maps exercise the same preset and F5 path as an imported room.
+        foreach (string file in new[] { "0.jmap", "0_1.jmap" })
+        {
+            var path = Path.Combine(Path.GetDirectoryName(MapPath)!, "high_precision", file);
+            if (!File.Exists(path)) continue;
+            var room = Parser.Parse(File.ReadAllText(path));
+            Call(window, "ShowMap", room, "renamed.jmap");
+            Click(window.FinePreset);
+            PressF5();
+            await WaitForResult();
+            model = (Search)window.DataContext;
+            var route = Assert.Single(model.Candidates);
+            Assert.Equal(room.PlayerStart, (model.StartX, model.StartY));
+            Assert.Equal(room.Warp, (model.GoalX, model.GoalY));
+            Assert.True(window.FinePreset.IsChecked);
+            Assert.Contains($"Aligned F{model.LaunchFrames}", window.SolutionText.Text);
+            var nudges = route.Inputs.Select((key, i) => (key, i))
+                .Where(t => (t.key & (Input.NudgeLeft | Input.NudgeRight)) != 0).ToArray();
+            if (file == "0.jmap") Assert.Empty(nudges);
+            else Assert.True(Assert.Single(nudges).i < model.LaunchFrames);
+            Click(window.StandardPreset);
+        }
+    }
+
+    private static async Task VerifyVineMode(MainWindow window)
+    {
+        Assert.Equal(Visibility.Collapsed, window.VineMode.Visibility);
+        var room = new Map(new() { new(160, 240, ObjectType.VineLeft) });
+        Call(window, "ShowMap", room, "vine.jmap");
+        var model = (Search)window.DataContext;
+        (model.StartX, model.StartY, model.GoalX, model.GoalY) = (197, 242, 212, 233);
+        model.StartingVSpeed = 0;
+        model.UseFloat32 = true;
+        Assert.Equal(Visibility.Visible, window.VineMode.Visibility);
+        Assert.False(window.VineMode.IsChecked);
+        window.VineMode.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.True(model.CollisionMap.JtoolVines);
+        model.FirstPassBudget = 1;
+        window.MultiRetry.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Assert.True(model.RetryMultiState);
+        Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+        model = (Search)window.DataContext;
+        Assert.True(model.CollisionMap.JtoolVines);
+        Assert.Equal(Input.Right | Input.Jump, Assert.Single(model.Candidates[0].Inputs));
+        Assert.Contains("Jtool GMS physics", window.Status.Text);
+        Assert.Contains("multi-state retry", window.Status.Text);
+        Assert.True(model.Retried);
+        window.PrecisionRetry.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Assert.False(window.MultiRetry.IsChecked);
+        window.MultiRetry.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Assert.False(window.PrecisionRetry.IsChecked);
+        window.Alternatives.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Assert.False(window.MultiRetry.IsChecked);
+        Assert.False(window.MultiRetry.IsEnabled);
+        Assert.Contains("alternative routes", Assert.IsType<string>(window.MultiRetry.ToolTip));
+        window.VineMode.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.False(model.CollisionMap.JtoolVines);
+        Assert.False(window.CopyMacroButton.IsEnabled);
+    }
 
     private static async Task VerifyBatchExport(MainWindow window)
     {
@@ -218,7 +503,9 @@ public class TestPrecisionWindow
         Assert.Equal("Float32 (Y, VY)", window.FloatPhysics.Content);
         window.FloatPhysics.IsChecked = true;
         window.UpdateLayout();
+        Call(window, "ShowSettings", true);
         Assert.True(window.LaunchAssist.IsVisible);
+        Call(window, "ShowSettings", false);
         window.PrecisionRetry.IsChecked = true;
         string maps = Path.GetDirectoryName(MapPath)!;
         Call(window, "ShowMap", Parser.Parse(File.ReadAllText(Path.Combine(maps, "needle_extremity_2_6.jmap"))), "n6.jmap");
@@ -268,6 +555,34 @@ public class TestPrecisionWindow
                 Assert.Equal(343.489990234375, model.LaunchY);
                 if (y == 343.4) Assert.True(model.Candidates[0].Effort.Actions <= 11);
             }
+        }
+        string full = Path.Combine(maps, "high_precision", "0_1.jmap");
+        if (File.Exists(full))
+        {
+            var map = Parser.Parse(File.ReadAllText(full));
+            Call(window, "ShowMap", map, "0_1.jmap");
+            window.LaunchAssist.IsChecked = true;
+            window.Nudge.IsChecked = true;
+            window.NudgeCost.SelectedIndex = 1;
+            try
+            {
+                Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
+                model = (Search)window.DataContext;
+                var route = Assert.Single(model.Candidates);
+                Assert.Equal(new Point(map.PlayerStart.Item1, map.PlayerStart.Item2), route.Points[0]);
+                Assert.Equal(map.Warp, (model.GoalX, model.GoalY));
+                Assert.Equal(385, model.LaunchX);
+                Assert.Equal(343.489990234375, model.LaunchY);
+                Assert.Equal(new Point(385, 343.489990234375), route.Points[model.LaunchFrames]);
+                Assert.Contains("X 385", window.Status.Text);
+                Assert.True(window.CopyMacroButton.IsEnabled && window.InspectButton.IsEnabled);
+                Assert.InRange(route.Frames, 1, 262);
+                for (int i = 0; i <= route.Frames; i++)
+                    Assert.Equal(i == route.Frames, map.CollisionMap.onWarp((int)route.Points[i].X, route.Points[i].Y));
+                window.MapView.IsChecked = true;
+                Capture(window, "full-approach");
+            }
+            finally { window.Nudge.IsChecked = false; }
         }
         window.FloatPhysics.IsChecked = false;
         Assert.False(window.LaunchAssist.IsChecked);
@@ -333,7 +648,9 @@ public class TestPrecisionWindow
         Assert.False(search.RetryPrecision);
         Assert.Contains("Minimize frames", Assert.IsType<string>(retry.ToolTip));
         window.UpdateLayout();
+        Call(window, "ShowSettings", true);
         Capture(window, "precision-options-optimal");
+        Call(window, "ShowSettings", false);
         window.FloatPhysics.IsChecked = false;
         CheckLaunch(false, "Float32");
         CheckLaunch(false, "Minimize frames");

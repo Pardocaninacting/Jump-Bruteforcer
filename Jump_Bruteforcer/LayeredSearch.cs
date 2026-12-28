@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 
 namespace Jump_Bruteforcer
@@ -99,13 +99,13 @@ namespace Jump_Bruteforcer
             _physics = physics;
             _startY = physics.Store(start.y);
             _startVSpeed = physics.Store(startVSpeed);
-            _ignoreFacing = !map.HasVines;
+            _ignoreFacing = !map.HasVines || map.JtoolVines;
             _disableCactus = disableCactus;
             _preferConcise = preferConcise;
             BuildFlagTable();
             BuildRowMasks();
             _lowerBound = AdmissibleDistance.Build(map, goal);
-            _vertical = useVerticalBound ? VerticalBound.Build(map, goal.y) : null;
+            _vertical = useVerticalBound && !map.JtoolPhysics ? VerticalBound.Build(map, goal.y) : null;
         }
 
         // ---------------------------------------------------------------- setup
@@ -227,7 +227,7 @@ namespace Jump_Bruteforcer
         private int RowOf(int bucket) => bucket % QH;
 
         private bool IsGoal(State state) =>
-            _map.ReachesGoal(state.X, state.RoundedY, _goal);
+            _map.ReachesGoal(state, _goal);
 
         // ---------------------------------------------------------------- driver
 
@@ -373,9 +373,9 @@ namespace Jump_Bruteforcer
                     CollectGroup(cur, begin, end, i);
                     State representative = cur.StateAt(i);
                     int emitted = 0;
-                    // A missing input group at one X might survive at another X
-                    // on the current sprite. Simulate those members individually.
-                    if (!TTiming.HasApples && ContextClean(representative) && GroupFits(representative))
+                    // Neither an apple's collision nor the held arrow on vine
+                    // entry can be inferred from a different X in this group.
+                    if (!TTiming.HasApples && !_map.JtoolPhysics && ContextClean(representative) && GroupFits(representative))
                     {
                         emitted = EmitGrouped(cur, next, layer, frameBound, next);
                         if (emitted > 0)
@@ -549,7 +549,7 @@ namespace Jump_Bruteforcer
             }
             int nodeIndex = _links.Add(parentIndex, input);
             ClosedStates[state.RoundedY * Map.WIDTH + state.X] += 1;
-            next.Add(state.X, state.Y, state.VSpeed, (byte)state.Flags, nodeIndex, BucketOf(state), runs);
+            next.Add(state.X, state.Y, state.VSpeed, (byte)state.Flags, nodeIndex, BucketOf(state), runs, state.VineInput, state.VineSpeed);
             if (IsGoal(state))
             {
                 // With PreferConcise the whole layer is still expanded, so this keeps the fewest
@@ -668,7 +668,7 @@ namespace Jump_Bruteforcer
             {
                 int source = sorted[i];
                 trimmed.Add(frontier.X[source], frontier.Y[source], frontier.V[source],
-                    frontier.Flags[source], frontier.Idx[source], frontier.VKey[source], frontier.Runs[source]);
+                    frontier.Flags[source], frontier.Idx[source], frontier.VKey[source], frontier.Runs[source], frontier.VineInputs[source], frontier.VineSpeeds[source]);
             }
             frontier.CopyFrom(trimmed);
         }
@@ -681,6 +681,8 @@ namespace Jump_Bruteforcer
             public double[] Y = new double[1024];
             public double[] V = new double[1024];
             public byte[] Flags = new byte[1024];
+            public Input[] VineInputs = new Input[1024];
+            public sbyte[] VineSpeeds = new sbyte[1024];
             public int[] Idx = new int[1024];
             public int[] VKey = new int[1024];
             public ushort[] Runs = new ushort[1024];
@@ -696,15 +698,17 @@ namespace Jump_Bruteforcer
             }
 
             public byte AppleTick;
-            public State StateAt(int i) => new() { X = X[i], Y = Y[i], VSpeed = V[i], Flags = (Bools)Flags[i], AppleTick = AppleTick };
+            public State StateAt(int i) => new() { X = X[i], Y = Y[i], VSpeed = V[i], Flags = (Bools)Flags[i], VineInput = VineInputs[i], VineSpeed = VineSpeeds[i], AppleTick = AppleTick };
 
-            public int Add(int x, double y, double v, byte flags, int index, int vkey, int runs)
+            public int Add(int x, double y, double v, byte flags, int index, int vkey, int runs, Input vineInput = Input.Neutral, int vineSpeed = 0)
             {
                 if (Count == X.Length) Grow();
                 X[Count] = x;
                 Y[Count] = y;
                 V[Count] = v;
                 Flags[Count] = flags;
+                VineInputs[Count] = vineInput;
+                VineSpeeds[Count] = (sbyte)vineSpeed;
                 Idx[Count] = index;
                 VKey[Count] = vkey;
                 Runs[Count] = (ushort)runs;
@@ -719,6 +723,8 @@ namespace Jump_Bruteforcer
                 Array.Copy(other.Y, Y, other.Count);
                 Array.Copy(other.V, V, other.Count);
                 Array.Copy(other.Flags, Flags, other.Count);
+                Array.Copy(other.VineInputs, VineInputs, other.Count);
+                Array.Copy(other.VineSpeeds, VineSpeeds, other.Count);
                 Array.Copy(other.Idx, Idx, other.Count);
                 Array.Copy(other.VKey, VKey, other.Count);
                 Array.Copy(other.Runs, Runs, other.Count);
@@ -741,6 +747,8 @@ namespace Jump_Bruteforcer
                 Array.Resize(ref Y, capacity);
                 Array.Resize(ref V, capacity);
                 Array.Resize(ref Flags, capacity);
+                Array.Resize(ref VineInputs, capacity);
+                Array.Resize(ref VineSpeeds, capacity);
                 Array.Resize(ref Idx, capacity);
                 Array.Resize(ref VKey, capacity);
                 Array.Resize(ref Runs, capacity);

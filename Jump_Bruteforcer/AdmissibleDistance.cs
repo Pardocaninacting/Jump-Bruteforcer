@@ -60,6 +60,23 @@ namespace Jump_Bruteforcer
                 SeedColumn(x);
             }
 
+            if (map.JtoolPhysics)
+            {
+                // A boost can cover 15 px on consecutive frames. A flip moves
+                // the origin and a platform can snap it to another row, so the
+                // ordinary 3x10 pixel flood fill is unsafe for pruning here.
+                Array.Clear(table);
+                for (int y = Map.HEIGHT; y < Map.MaskHeight; y++)
+                for (int x = 0; x < Map.WIDTH; x++)
+                    if (map.onWarp(x, y)) SeedColumn(x);
+
+                // A platform nudge can even add to retained vine velocity.
+                if (map.HasVines && Player.AllowNudge && map.Platforms.Count != 0)
+                    return new Table(table, new uint[Map.WIDTH]);
+                int reach = map.HasVines ? 15 : PhysicsParams.WALKING_SPEED + (Player.AllowNudge ? 1 : 0);
+                return new Table(table, BuildHorizontal(goalColumn, reach));
+            }
+
             uint distance = 1;
             while (current.Count > 0)
             {
@@ -92,11 +109,11 @@ namespace Jump_Bruteforcer
         }
 
         /// <summary>
-        /// Frames needed to cover the horizontal distance alone, at three pixels per frame, from the
+        /// Frames needed to cover the horizontal distance alone, at the selected maximum speed, from the
         /// nearest goal column. Seeding every warp column is what keeps warp routes from being
         /// pruned by a bound that only knew about the goal position.
         /// </summary>
-        private static uint[] BuildHorizontal(bool[] goalColumn)
+        private static uint[] BuildHorizontal(bool[] goalColumn, int reach = PhysicsParams.WALKING_SPEED)
         {
             uint[] horizontal = new uint[Map.WIDTH];
             Array.Fill(horizontal, uint.MaxValue);
@@ -114,7 +131,7 @@ namespace Jump_Bruteforcer
             {
                 int x = queue.Dequeue();
                 uint next = horizontal[x] + 1;
-                for (int step = 1; step <= PhysicsParams.WALKING_SPEED; step++)
+                for (int step = 1; step <= reach; step++)
                 {
                     int left = x - step;
                     if ((uint)left < Map.WIDTH && horizontal[left] > next)

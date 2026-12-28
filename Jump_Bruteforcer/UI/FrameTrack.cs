@@ -5,7 +5,7 @@ using static Jump_Bruteforcer.Input;
 
 namespace Jump_Bruteforcer.UI;
 
-internal enum FrameFilter { JumpOrRelease, Press, Release, Both, Change }
+internal enum FrameFilter { JumpOrRelease, Press, Release, Both, Change, XAlignChange }
 
 /// <summary>Frame zero is the starting state. Each following index is the end of one input frame.</summary>
 internal sealed class FrameTrack
@@ -76,6 +76,8 @@ internal sealed class FrameTrack
 
     public void Seek(int frame) => Frame = Math.Clamp(frame, 0, Count);
 
+    public int XAlign(int frame) => CoordinateText.XAlign((int)Points[frame].X);
+
     // A route can cross itself or wait in place. Prefer the closest time on a tie.
     internal int NearestFrame(IList<Point> positions, Point cursor)
     {
@@ -117,6 +119,7 @@ internal sealed class FrameTrack
             FrameFilter.Release => (Keys(i) & Input.Release) != 0,
             FrameFilter.Both => (Keys(i) & (Jump | Input.Release)) == (Jump | Input.Release),
             FrameFilter.Change => Keys(i) != Keys(i - 1),
+            FrameFilter.XAlignChange => XAlign(i) != XAlign(i - 1),
             _ => (Keys(i) & (Jump | Input.Release)) != 0
         }).ToArray();
     }

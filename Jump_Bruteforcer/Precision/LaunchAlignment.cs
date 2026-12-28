@@ -34,22 +34,7 @@ internal static class LaunchAlignment
             map.PossibleCollisions(start.X, row) != CollisionType.None ||
             map.PossibleCollisions(start.X, row + 1) != CollisionType.Solid) return null;
 
-        // Check stability with the same collision rollback as the route search.
-        int first = -1, last = -1;
-        for (int k = row * Scale; k < row * Scale + Scale / 2; k++)
-        {
-            if ((k & 1023) == 0) token.ThrowIfCancellationRequested();
-            State candidate = ready with { Y = k / (double)Scale };
-            if (Player.Update(candidate, Input.Neutral, map, Mode) is not State wait ||
-                (wait with { AppleTick = candidate.AppleTick }) != candidate) continue;
-            if (first < 0) first = k;
-            else if (last + 1 != k) return null;
-            last = k;
-        }
-        if (first < 0) return null;
-        int? key = FindUniqueHeight(map, start.X, goalX, first, last, token);
-        if (!key.HasValue) return null;
-        float target = key.Value / (float)Scale;
+        if (ProbeHeight(map, ready, goalX, token) is not float target) return null;
         if (ready.Y != target)
         {
             AlignmentResult? result;
@@ -72,6 +57,25 @@ internal static class LaunchAlignment
             actual = next;
         }
         return actual == (start with { Y = target, AppleTick = actual.AppleTick }) ? new(actual, prefix) : null;
+    }
+
+    internal static float? ProbeHeight(CollisionMap map, State ready, int goalX, CancellationToken token)
+    {
+        // Check stability with the same collision rollback as the route search.
+        int row = ready.RoundedY;
+        int first = -1, last = -1;
+        for (int k = row * Scale; k < row * Scale + Scale / 2; k++)
+        {
+            if ((k & 1023) == 0) token.ThrowIfCancellationRequested();
+            State candidate = ready with { Y = k / (double)Scale };
+            if (Player.Update(candidate, Input.Neutral, map, Mode) is not State wait ||
+                (wait with { AppleTick = candidate.AppleTick }) != candidate) continue;
+            if (first < 0) first = k;
+            else if (last + 1 != k) return null;
+            last = k;
+        }
+        if (first < 0) return null;
+        return FindUniqueHeight(map, ready.X, goalX, first, last, token) / (float)Scale;
     }
 
     private static int? FindUniqueHeight(CollisionMap map, int startX, int goalX, int first, int last, CancellationToken token)
