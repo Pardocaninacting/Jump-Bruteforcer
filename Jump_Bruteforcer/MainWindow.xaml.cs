@@ -33,7 +33,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Guide.Dismissed += (_, _) => CloseGuide();
         InitializeParameters();
+        InitializeAuto();
         ApplePicker.ItemsSource = Enumerable.Range(0, AppleClock.Period + 2).Select(AppleClock.Label).ToArray();
         Closed += (_, _) => running?.Cancel();
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -76,6 +78,7 @@ public partial class MainWindow : Window
             or nameof(Search.AlignLaunch) or nameof(Search.UseFloat32) or nameof(Search.RetryPrecision) or nameof(Search.RetryMultiState)
             or nameof(Search.AppleStart) or nameof(Search.UseJtoolPhysics);
         if (settingsChanged) RefreshSetup();
+        else if (routeChanged && autoMode) RefreshAutoSummary();
         if (!busy && hasResults && (routeChanged || settingsChanged)) ClearResult();
     }
 
@@ -114,6 +117,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        GuidePanel.SetTopic(ResultHelp, "results");
         ExpandSolution(false);
         tracks = null;
         InspectButton.IsEnabled = false;
@@ -133,6 +137,7 @@ public partial class MainWindow : Window
 
     private void ShowMap(Map map, string name)
     {
+        CloseGuide(false);
         ClearResult();
         if (SettingsPanel.IsVisible) ShowSettings(false);
         FileName.Text = name;
@@ -142,10 +147,10 @@ public partial class MainWindow : Window
         if (!map.HasJtoolObjects) search.UseJtoolPhysics = false;
         VineMode.Visibility = map.HasJtoolObjects ? Visibility.Visible : Visibility.Collapsed;
         AppleRow.Visibility = mapB == null ? Visibility.Collapsed : Visibility.Visible;
-        RefreshSetup();
         UpdateMapImage();
         if (map.hasPlayerStart) (search.StartX, search.StartY) = map.PlayerStart;
         if (map.hasWarp) (search.GoalX, search.GoalY) = map.Warp;
+        RefreshSetup();
         Welcome.Visibility = Visibility.Collapsed;
         MapHost.Visibility = ZoomTools.Visibility = Visibility.Visible;
         viewport.Fit();
@@ -200,12 +205,13 @@ public partial class MainWindow : Window
         busy = value;
         if (value)
         {
+            CloseGuide(false);
             if (SettingsPanel.IsVisible) ShowSettings(false);
             ExpandSolution(false);
             ShowProgress("Preparing map", 0);
         }
         Toolbar.IsEnabled = MapColumn.IsEnabled = RoutePanel.IsEnabled = !value;
-        OpenSettings.IsEnabled = Presets.IsEnabled = !value;
+        SearchHelp.IsEnabled = OpenSettings.IsEnabled = Presets.IsEnabled = !value;
         CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         RunButton.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
         // LayoutResult needs the available height when the worker returns, even during progress.
@@ -242,7 +248,7 @@ public partial class MainWindow : Window
         Search result;
         try
         {
-            result = await SearchJob.RunAsync(search, monitor);
+            result = await SearchJob.RunAsync(search, monitor, autoMode ? autoPolicy : null);
             token.ThrowIfCancellationRequested();
         }
         finally
@@ -263,11 +269,19 @@ public partial class MainWindow : Window
         SolutionText.ScrollToHome();
         string mode = search.UseFloat32 ? " · float32" : "";
         if (search.CollisionMap.JtoolPhysics) mode += " · Jtool GMS physics";
-        if (search.Retried) mode += search.RetryMultiState ? " · multi-state retry" : $" · {search.RetryGrid.Label} retry";
+        if (autoMode) mode = $" · Auto · {search.AutoStage} · {search.Physics}";
+        else if (search.Retried) mode += search.RetryMultiState ? " · multi-state retry" : $" · {search.RetryGrid.Label} retry";
         if (search.LaunchY is double height)
             mode += $" · aligned at F{search.LaunchFrames} · X {search.LaunchX} · Y {CoordinateText.Exact(height)}";
+        GuidePanel.SetTopic(ResultHelp, search.Candidates.Count == 0 ? "failure" : "results");
         if (search.Candidates.Count == 0)
         {
+            if (autoMode)
+            {
+                SetStatus(search.AutoIncomplete ? "Auto search incomplete. See the pass log in Solution." :
+                    search.AutoVisited == 0 ? "No path in the distance map. Check the endpoints." : "No route found in the tested grids.", "ErrorColor");
+                return false;
+            }
             search.Strat = SearchSetup.FailureDetails(search);
             string reason = search.BudgetReached ? "State limit reached · search incomplete"
                 : search.Retried ? "Both A* passes exhausted" : "No route found. Check the endpoints or adjust the search options.";
@@ -564,6 +578,11 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (GuideShortcut(e))
+        {
+            e.Handled = true;
+            return;
+        }
         var modifiers = Keyboard.Modifiers;
         if ((e.Key == Key.F5 && modifiers == ModifierKeys.None) ||
             (e.Key == Key.Enter && modifiers == ModifierKeys.Control))
@@ -594,7 +613,8 @@ public partial class MainWindow : Window
             CancelSelection();
             UpdateProbe(Mouse.GetPosition(MapHost));
         }
-        else if (SettingsPanel.IsVisible && !NudgeCost.IsDropDownOpen && !Slots.IsDropDownOpen) ShowSettings(false);
+        else if (SettingsPanel.IsVisible && !NudgeCost.IsDropDownOpen && !Slots.IsDropDownOpen && !AutoFloat.IsDropDownOpen &&
+            !AutoRefine.IsDropDownOpen) ShowSettings(false);
         else if (expandedResult && !RoutePicker.IsDropDownOpen) ExpandSolution(false);
         else return;
         e.Handled = true;

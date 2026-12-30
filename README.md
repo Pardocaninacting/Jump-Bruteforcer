@@ -14,12 +14,18 @@ The map shows where the player's center can move. Obstacles are expanded by the 
 
 1. Choose **Import map** and open a JMAP, CMAP or GM82 `instances.txt` file.
 2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
-3. Pick a [search preset](#search-presets) or adjust **Options**, then choose **Start search**. The sidebar shows the active phase. When a state limit applies to a single route, the percentage measures the share of accepted states already used. The remaining time depends on the map. **Cancel search** stops the current job. After completion, **Visits**, **Heuristic** and the node count describe the primary search. Elapsed time includes collecting and checking alternatives.
+3. Keep **Auto** for a first attempt or choose a [manual preset](#search-presets). Press **F5** or click **Start search**. A percentage shows the share of the state budget used. Time per state varies. **Cancel search** stops the current job.
 4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Use the expand button beside **Copy macro** for long routes. Short windows open successful results at full sidebar height. Choose **Setup** or press Esc to return. Editing a route or changing maps clears the previous result.
+
+### In-app guide
+
+Choose **Guide** or focus a control and press **F1**. The guide takes the place of the map while you read. Use the **?** buttons beside section headings to jump to a topic. You can edit settings beside the guide and start a search directly. Press **Esc** to return to the map with your edits and previous view intact.
+
+Choose **English** or **中文** inside the guide. Search accepts terms in either language. Try `multi-state`, `判重`, `贴墙`, `JC` or `.5ya BH`. The switch affects the guide for the current session. For frame playback, open **?** → **Frame guide…** in the inspector. The separate alignment window also has a guide.
 
 ### Try a simple route
 
-Open [45.jmap](TestBrute/jmaps/45.jmap), enter start **(401, 407)** and goal **(434, 263)**, then select **Options** and check **Disable cactus**. Leave **Simplify inputs** on and **Collect alternative routes** off. The solution takes 43 frames. Hold Right throughout (`43R`) and press Jump on frames 1 and 21. The squares in the 4× view show how the player slides along the wall.
+Open [45.jmap](TestBrute/jmaps/45.jmap), enter start **(401, 407)** and goal **(434, 263)**, then choose **Standard** → **Options** and check **Disable cactus**. Leave **Simplify inputs** on and **Collect alternative routes** off. The solution takes 43 frames. Hold Right throughout (`43R`) and press Jump on frames 1 and 21. The squares in the 4× view show how the player slides along the wall.
 
 ![The 43-frame wall climb with one continuous Right input and two jump presses](docs/images/wall.png)
 
@@ -29,24 +35,44 @@ The sidebar shows the current physics, numeric precision, retry strategy and sta
 
 | Preset | Physics | A* search |
 | --- | --- | --- |
-| **Standard** (default) | Legacy, double precision | No state limit or extra precision retry. Cycling apples may require a long timing search. |
+| **Auto** (default) | Legacy, Double with a Float32 fallback | Try several strategies with one budget. Stop at the first route and simplify it. |
+| **Standard** | Legacy, double precision | No state limit or extra precision retry. Cycling apples may require a long timing search. |
 | **Precision** | Legacy, Float32 | Check launch heights where supported. Allow A/D only for setup. Use A* weight 3 with a shared budget of 4M states and a 0.02 retry on exhaustion. |
 | **XA maze** (maps with vines) | Jtool GMS, Float32 | Multi-state retry after 12M states or an exhausted first pass, up to 150M total. |
 
-All three presets request one route with simplified inputs, allow cactus and leave frame minimization off. They preserve the start, goal, speed, apple tick, snap choices and stored A/D cost. **Standard** and **XA maze** turn off A/D and launch alignment. The map can suggest **Try XA maze**. Check that your game uses these vine rules before selecting it. Importing a map does not automatically enable Jtool physics.
+The three manual presets request one route with simplified inputs, allow cactus and leave frame minimization off. They preserve the start, goal, speed, apple tick, snap choices and stored A/D cost. **Standard** and **XA maze** turn off A/D and launch alignment. The map can suggest **Try XA maze**. Check that your game uses these vine rules before selecting it. Importing a map does not automatically enable Jtool physics.
 
 For a narrow jump in a Float32 game, import the map, keep its start and warp, select **Precision** and press **F5**. The sidebar shows which assists are active. If the game does not support one-pixel nudges, turn off **Allow A/D** in **Options** first. An aligned solution shows the last preparation frame, exact Y, X and XA. With **Setup only**, it also shows the frame and XA change for a nudge, or confirms no nudge was used. The route can be longer than one found at weight 1.
 
+### Automatic search
+
+**Auto** → **Options** lets you lock the numeric precision, allow setup nudges in games with d-trick, edit pass limits and choose what happens after solving. **Reset** restores the Auto defaults. The five editable limits add up to 97M states by default. Each attempt starts from the original position. Step numbers match the settings even when Auto skips a step.
+
+| Step | When it runs | What changes |
+| --- | --- | --- |
+| 01 | First | Standard grid and weight 1, with a 1M state limit |
+| 02–03 | When 01 hits its limit | Coarser Y and VY scales of 3/4 and 4/3, with weight 2 |
+| 04 | If still unsolved | Weight 3. The default precision fallback uses Float32 here and tries launch alignment when possible |
+| 05 | If still unsolved | A finer 0.02 grid with weight 3 |
+| 06 · Standard+ | If 01 hit its limit and more than that limit remains | Restart 01 with the remaining budget |
+| 07 · Sections | If budget remains and Auto detects a suitable static room | Try to connect precise landings in Double, carrying the actual state between segments. Start on solid ground at zero vertical speed and target a warp |
+
+**After solving** defaults to reducing key changes and trying to save frames. Adaptive passes revisit dense inputs and recently edited sections. Select fixed length to keep the frame count, or disable extra refinement to keep the initial solution with ordinary input simplification. Replanning can replace long detours and has a separate state allowance. Screening skips turns that appear necessary given the next landing, jump or horizontal alignment. Disabling it can find more shortcuts at a higher cost.
+
+Check **Solution** before exporting. **Verified in Double only** means the solver reached the goal in Double and the same inputs failed in Float32. Verify the precision and engine rules for your game. The pass log and refinement timings follow the inputs. **Nodes** counts work across Auto passes. **Visits** shows the final pass, and for Sections it covers queued positions. A limit or an exhausted grid can still leave valid routes undiscovered.
+
 ### Search options
 
-Use **Options** to edit physics, search strategy, retry strategy and inputs. Switch to **Parameters** to adjust state limits, grid scales and weights. Both pages have a fixed **Start search** button. Valid changes apply immediately. **Custom** appears when no preset matches. **Reset** on the Options page applies **Standard**. Selecting a preset replaces any custom parameters with the settings for that preset.
+Select **Standard**, **Precision** or **XA maze** to open the manual settings. Use **Options** to edit physics, search strategy, retry strategy and inputs. Switch to **Parameters** to adjust state limits, grid scales and weights. Both pages have a fixed **Start search** button. Valid changes apply immediately. **Custom** appears when no preset matches. **Reset** on the Options page applies **Standard**. Selecting a preset replaces any custom parameters with the settings for that preset.
 
 | Shortcut | Action in the main window |
 | --- | --- |
-| F5 or Ctrl+Enter | Start from the route, either settings page or the expanded solution |
+| F1 | Open help for the focused control. Press F1 again in the guide to close it |
+| Ctrl+F | Focus search in the open guide |
+| F5 or Ctrl+Enter | Start from the route, settings, the guide or the expanded solution |
 | Ctrl+, | Toggle the settings panel. Returning to Parameters selects your last active numeric field when available |
 | Shift+F5 | Cancel a running search or batch |
-| Esc | Leave settings or the expanded solution, or cancel a map selection |
+| Esc | Close the guide, leave settings or the expanded solution, or cancel a map selection |
 
 A search opens the results automatically. To repeat an experiment, use **Ctrl+,** to reopen the panel, edit the value and press F5. Use **Route** or Esc to leave settings without running a search. An invalid numeric edit blocks starting a search and is discarded on leaving the panel.
 
@@ -54,7 +80,7 @@ Changing a setting clears any incompatible **Align launch Y** or **Retry** selec
 
 - **Float32 (Y, VY)** uses single precision for initial Y and vertical speed, speed after jump release, gravity addition and Y integration. Collision probes during rollback still use double precision. The switch leaves movement and collision rules unchanged. It does not select a Jtool base engine. Search, replay and inspection use the same precision setting. Leave it off for double precision. Typed coordinates retain their original precision.
 - **Align launch Y** looks for a precise straight jump toward the goal. It requires **Float32 (Y, VY)**, zero initial speed and one ordinary A* route on a map without vines. The probe needs a solid floor and a unique height for the furthest landing. It covers straight flights within Y = 256 to below 512, up to one air jump and three releases. The macro includes the full approach from the original start.
-- **Retry at 0.02** restarts from the original position with finer Y and speed keys when the initial search exhausts its queue and states remain. The launch attempt, initial search and retry share the total limit. The manual default is 1M accepted A* states. The **Precision** preset sets it to 4M. A failed search shows how many states each pass used and whether the retry started. Hitting the limit leaves the result inconclusive. Use **Single** with a total of 0 for uncapped A*.
+- **Fine retry** restarts from the original position with finer Y and speed keys when the initial search exhausts its queue and states remain. The launch attempt, initial search and retry share the total limit. The manual default is 1M accepted A* states. The **Precision** preset sets it to 4M. A failed search shows how many states each pass used and whether the retry started. Hitting the limit leaves the result inconclusive. Use **Single** with a total of 0 for uncapped A*.
 - **Multi-state retry · 150M states** is an advanced option for one A* route. By default, the first ordinary search runs for up to 12 million accepted states. If it exhausts its queue or reaches this limit, a second search starts at the original position. Both passes and any launch attempt share 150 million states. On easy maps the first successful pass finishes the job. The two retry options replace each other. Both are off by default.
 - **Minimize frames** runs a layered search after A* to look for a shorter route. Launch alignment and both retries are disabled in this mode. The result is limited by the states retained during deduplication.
 - **Simplify inputs** is on by default. For a single easy-to-play route, leave this on and **Collect alternative routes** off. The solver looks for fewer key actions at the same frame count. It can hold an arrow through wall contact, replace rapid reversals with a pause, and drop redundant jump releases. This works with either search mode.
@@ -64,7 +90,7 @@ Changing a setting clears any incompatible **Align launch Y** or **Retry** selec
 
 ### Search parameters
 
-Choose **Options** → **Parameters**. **Single**, **Fine retry** and **Multi-state** change the retry strategy and leave physics unchanged. **Defaults** restores the numeric values for all strategies and keeps the current options. Each strategy keeps its state limits during the current session.
+Choose a manual preset, then **Options** → **Parameters**. **Single**, **Fine retry** and **Multi-state** change the retry strategy and leave physics unchanged. **Defaults** restores the numeric values for all strategies and keeps the current options. Each strategy keeps its state limits during the current session.
 
 | Field | Meaning |
 | --- | --- |

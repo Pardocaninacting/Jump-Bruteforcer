@@ -121,6 +121,18 @@ public class TestPrecisionWindow
         Assert.Equal(macro, search.Macro);
         Assert.True(window.InspectButton.IsEnabled);
 
+        Assert.True(window.AutoPreset.IsChecked);
+        Call(window, "ShowSettings", true);
+        Assert.True(window.AutoSettings.IsVisible);
+        Assert.False(window.LaunchAssist.IsVisible);
+        Assert.Equal("1M", window.AutoFirst.Text);
+        VerifyGuide(window);
+        Assert.Equal(macro, search.Macro);
+        Call(window, "ShowSettings", false);
+        Call(window.StandardPreset, "OnClick");
+        window.UpdateLayout();
+        Assert.True(window.StandardPreset.IsChecked);
+        Assert.False(window.AutoPreset.IsChecked);
         VerifyOptionDependencies(window);
         VerifyNudgeCost(window);
         await VerifyPrecisionOptions(window);
@@ -131,6 +143,56 @@ public class TestPrecisionWindow
         await VerifyVineMode(window);
         await VerifySearchPanel(window);
     });
+
+    private static void VerifyGuide(MainWindow window)
+    {
+        var guide = window.Guide;
+        void Press(UIElement control, Key k)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, k)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            control.RaiseEvent(args);
+            Assert.True(args.Handled);
+        }
+
+        bool chinese = GuideCatalog.UseChinese;
+        try
+        {
+            Assert.Equal("limits", GuidePanel.GetTopic(window.AutoFirst));
+            Assert.Equal("launch", GuidePanel.GetTopic(window.LaunchAssist));
+            Assert.Equal("scale", GuidePanel.GetTopic(window.RetryYScale));
+            Assert.Equal("apple", GuidePanel.GetTopic(window.ApplePicker));
+            Assert.Equal("alternatives", GuidePanel.GetTopic(window.RouteCount));
+            Assert.Equal("weight", GuidePanel.GetTopic(window.FirstWeight));
+            Assert.Equal("multi", GuidePanel.GetTopic(window.MultiRetry));
+            window.AutoFirst.Text = "invalid";
+            Press(window.AutoFirst, Key.F1);
+            window.UpdateLayout();
+            Assert.True(guide.IsVisible && window.AutoSettings.IsVisible && window.RunSettings.IsVisible);
+            Assert.False(window.MapColumn.IsVisible);
+            Assert.Equal("limits", Assert.IsType<GuideTopic>(guide.Entries.Items[0]).Id);
+            Press(guide.Query, Key.F5);
+            Assert.True(window.ParameterError.IsVisible);
+            Assert.Equal("invalid", window.AutoFirst.Text);
+            guide.Query.Text = "Sec";
+            guide.Query.Text = "Sections";
+            Call(chinese ? guide.English : guide.Chinese, "OnClick");
+            Assert.Equal("Sections", guide.Query.Text);
+            Assert.Equal("sections", Assert.IsType<GuideTopic>(guide.Entries.Items[0]).Id);
+            Assert.NotEqual(chinese, GuideCatalog.UseChinese);
+            guide.Query.Text = "not-in-guide";
+            Assert.True(guide.Empty.IsVisible);
+            Call(guide.ClearQuery, "OnClick");
+            Assert.Equal(GuideCatalog.English.Groups.Length, guide.Groups.Items.Count);
+            Press(guide.Query, Key.Escape);
+            Assert.True(window.MapColumn.IsVisible && window.SettingsPanel.IsVisible);
+            Assert.False(guide.IsVisible);
+            Assert.Equal("invalid", window.AutoFirst.Text);
+            window.AutoFirst.Text = "1M";
+            Assert.False(window.ParameterError.IsVisible);
+        }
+        finally { GuideCatalog.UseChinese = chinese; }
+    }
 
     private static async Task VerifySearchPanel(MainWindow window)
     {

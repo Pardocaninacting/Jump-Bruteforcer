@@ -334,6 +334,12 @@ public partial class FrameInspector : Window
         Refresh();
     }
 
+    private void FrameGuide_Click(object sender, RoutedEventArgs e)
+    {
+        HelpOverlay.Visibility = Visibility.Collapsed;
+        GuidePanel.ShowDialog(this, "frames");
+    }
+
     private void ToggleHelp(object sender, RoutedEventArgs e)
     {
         Stop();

@@ -16,6 +16,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Jump_Bruteforcer\UI\Guide\*.json" WithCulture="false"
+                      LogicalName="Guide.%(Filename)%(Extension)"/>
     <Compile Remove="TestBrute\**" />
     <EmbeddedResource Remove="TestBrute\**" />
     <None Remove="TestBrute\**" />

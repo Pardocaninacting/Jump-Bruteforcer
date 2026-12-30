@@ -12,12 +12,18 @@ public partial class MainWindow
     private void Preset_Checked(object sender, RoutedEventArgs e)
     {
         if (updatingPreset || busy) return;
+        if (sender == AutoPreset)
+        {
+            ApplyPreset(SearchPreset.Standard, automatic: true);
+            return;
+        }
         ApplyPreset(sender == MazePreset ? SearchPreset.XaMaze :
             sender == FinePreset ? SearchPreset.Precision : SearchPreset.Standard);
     }
 
-    private void ApplyPreset(SearchPreset preset)
+    private void ApplyPreset(SearchPreset preset, bool automatic = false)
     {
+        autoMode = automatic;
         updatingPreset = true;
         try { SearchSetup.Apply(search, preset); }
         finally { updatingPreset = false; }
@@ -30,12 +36,13 @@ public partial class MainWindow
         updatingPreset = true;
         try
         {
-            var current = SearchSetup.Current(search);
+            var current = autoMode ? SearchPreset.Custom : SearchSetup.Current(search);
+            AutoPreset.IsChecked = autoMode;
             StandardPreset.IsChecked = current == SearchPreset.Standard;
             FinePreset.IsChecked = current == SearchPreset.Precision;
             MazePreset.IsChecked = current == SearchPreset.XaMaze;
             MazePreset.Visibility = search.CollisionMap.HasVines ? Visibility.Visible : Visibility.Collapsed;
-            CustomLabel.Visibility = current == SearchPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
+            CustomLabel.Visibility = !autoMode && current == SearchPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { updatingPreset = false; }
 
@@ -45,18 +52,21 @@ public partial class MainWindow
         PhysicsLabel.Text = (search.UseJtoolPhysics ? "Jtool GMS" : "Legacy") +
             (search.UseFloat32 ? "  ·  Float32" : "  ·  Double");
         StrategyLabel.Text = SearchSetup.Summary(search);
+        if (autoMode) RefreshAutoSummary();
         Advice.Text = SearchSetup.Advice(search);
         AdvicePanel.Visibility = busy || Advice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         NoRetry.IsChecked = !search.RetryPrecision && !search.RetryMultiState;
         UpdateOptionHints();
         StrategyNote.Text = search.CollisionMap.HasVines ? "Launch alignment is unavailable on vine maps." :
+            search.UseLayeredBfs ? "Minimizing frames adds a search and disables alignment and retries." :
+            search.CollectEqualSolutions ? "Extra routes take longer. Alignment and multi-state retry are off." :
             !search.CanAlignLaunch ? "Align Y requires Float32, zero initial speed and one A* route." :
             search.AllowNudge && search.SetupOnly ? "A/D is allowed only to reach the launch X." :
             "Align Y scans for a precise straight jump.";
         string limit = budget.HasValue ? $"{SearchSetup.Count(budget.Value)} states" : "No state limit";
         NoRetry.Content = "Single pass  ·  " + (search.Tuning.SingleLimit == 0 || search.UseLayeredBfs
             ? "No state limit" : SearchSetup.Count(search.Tuning.SingleLimit) + " states");
-        PrecisionRetry.Content = $"Retry at {search.Tuning.Precision.Label}  ·  {SearchSetup.Count(search.PrecisionBudget)} states";
+        PrecisionRetry.Content = $"Fine retry  ·  {search.Tuning.Precision.Label}  ·  {SearchSetup.Count(search.PrecisionBudget)} states";
         MultiRetry.Content = $"Multi-state retry  ·  {SearchSetup.Count(search.MultiStateBudget)} states";
         string when = search.FirstLimit > 0 ? $"after {SearchSetup.Count(search.FirstLimit)} states or exhaustion" : "on exhaustion";
         RetryNote.Text = search.UseLayeredBfs ? "Turn off Minimize frames to use a retry." :
@@ -67,7 +77,7 @@ public partial class MainWindow
         string Step(StateGrid grid) => FormattableString.Invariant($"{1d / grid.Y:0.####} / {1d / grid.VY:0.####}");
         GridHint.Text = $"Y / VY step    {Step(search.Tuning.Primary)}" +
             (search.RetryPrecision || search.RetryMultiState ? $"    →    {Step(search.RetryGrid)}" : "");
-        SyncParameters();
+        if (!autoMode) SyncParameters();
     }
 
     private void NoRetry_Click(object sender, RoutedEventArgs e)
@@ -83,6 +93,7 @@ public partial class MainWindow
 
     private void ResetOptions_Click(object sender, RoutedEventArgs e)
     {
+        if (autoMode) { SetAutoPolicy(new()); return; }
         if (TuningTab.IsChecked == true)
         {
             search.Tuning = SearchTuning.Default;
@@ -95,12 +106,15 @@ public partial class MainWindow
 
     private void ShowSettings(bool open)
     {
+        if (open) ShowAutoSettings();
+        else if (autoMode && invalidParameter != null) LoadAutoLimits();
         SettingsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         Sidebar.Visibility = open ? Visibility.Hidden : Visibility.Visible;
         if (open)
         {
             SettingsPanel.UpdateLayout();
-            if (TuningTab.IsChecked != true) GeneralTab.Focus();
+            if (autoMode) AutoFloat.Focus();
+            else if (TuningTab.IsChecked != true) GeneralTab.Focus();
             else if (lastParameter is { IsVisible: true, IsEnabled: true })
             {
                 lastParameter.Focus();
@@ -153,7 +167,8 @@ public partial class MainWindow
     private void ShowProgress(string phase, int visited)
     {
         PhaseLabel.Text = phase;
-        int? limit = SearchSetup.Budget(search);
+        PhaseLabel.ToolTip = phase;
+        int? limit = autoMode ? autoPolicy.Total : SearchSetup.Budget(search);
         // Alternative runs have their own budgets. Do not show primary usage for them.
         bool bounded = limit.HasValue && !search.CollectEqualSolutions;
         BudgetTrack.Visibility = bounded ? Visibility.Visible : Visibility.Collapsed;
@@ -163,7 +178,10 @@ public partial class MainWindow
             BudgetFill.ScaleX = Math.Clamp((double)visited / limit!.Value, 0, 1);
             BudgetUsed.Text = $"{BudgetFill.ScaleX:P0} of budget";
         }
-        if (phase == "A* · apple timing")
+        if (autoMode) ProgressNote.Text = phase.Contains("Sections", StringComparison.Ordinal)
+            ? "Linking platforms with the remaining budget. Shift+F5 stops the search."
+            : $"{visited:N0} states across all passes. Stop with Shift+F5.";
+        else if (phase == "A* · apple timing")
         {
             string note = limit.HasValue ? "" : " This phase has no state limit.";
             if (!limit.HasValue && search.CollisionMap.HasVines) note += " Cancel to try XA maze.";

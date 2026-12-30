@@ -73,6 +73,9 @@ public partial class MainWindow
             AutomaticGrid.IsChecked = automatic;
             RetryYScale.IsEnabled = RetryVScale.IsEnabled = retry && !automatic;
             RetryWeight.IsEnabled = retry;
+            RetryYScale.ToolTip = RetryVScale.ToolTip = !retry ? "Select Fine retry or Multi-state to edit the retry grid."
+                : automatic ? "Turn off Auto retry grid to set the scales." : "Larger scales retain finer differences.";
+            FirstWeight.ToolTip = RetryWeight.ToolTip = "Higher weights favor moving toward the goal. The route may be longer.";
             TotalLimit.Text = SearchSetup.EditCount(s.StateLimit ?? 0);
             PassLimit.Text = SearchSetup.EditCount(s.FirstLimit);
             FirstYScale.Text = t.Primary.Y.ToString();
@@ -86,9 +89,9 @@ public partial class MainWindow
             BudgetHint.Text = s.UseLayeredBfs ? "Turn off Minimize frames to tune A* passes." :
                 !retry ? "0 means unlimited. Enter a count, 500k or 1.5M." :
                 multi ? "Both passes share the total. Enter a count, 500k or 1.5M." :
-                "0 in the first pass retries only on exhaustion. Use counts, k or M.";
+                "Set the first limit to 0 to retry only on exhaustion.";
             CandidateHint.Text = multi ? "Collecting routes turns off multi-state retry." :
-                "Choose 2–64 routes. Extra passes have separate costs.";
+                "Choose 2–64 routes. Each extra search takes time.";
         }
         finally { syncingParameters = false; }
     }

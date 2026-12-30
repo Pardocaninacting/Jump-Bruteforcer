@@ -23,7 +23,7 @@
         <DockPanel>
             <ui:BrandLockup LogoSize="36" FontSize="19"/>
             <Button DockPanel.Dock="Right" VerticalAlignment="Center" IsCancel="True" Content="Close"/>
-            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="?" ToolTip="Keyboard shortcuts · ?"
+            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="?" ToolTip="Keyboard shortcuts and frame guide · F1"
                     AutomationProperties.Name="Keyboard shortcuts" Click="ToggleHelp" Margin="0,0,6,0"/>
             <Button x:Name="Compare" DockPanel.Dock="Right" VerticalAlignment="Center" Click="ToggleCompare" Content="Compare"
                     MinWidth="92" Margin="0,0,8,0" ToolTip="Overlay another route and compare inputs"/>
@@ -181,6 +181,7 @@
                         <TextBlock Grid.Column="1" LineHeight="25"
                                    Text="Step one frame&#10;Find a matching event&#10;First / last frame&#10;Go to frame (90, F090, +5, −5)&#10;Previous / next route&#10;Play / pause&#10;Dismiss shortcuts"/>
                     </Grid>
+                    <Button Content="Frame guide…" HorizontalAlignment="Left" Margin="0,14,0,0" Click="FrameGuide_Click"/>
                 </StackPanel>
             </Border>
         </Border>

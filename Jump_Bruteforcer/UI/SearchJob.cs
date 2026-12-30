@@ -6,7 +6,7 @@ namespace Jump_Bruteforcer.UI;
 /// </summary>
 internal static class SearchJob
 {
-    public static Task<Search> RunAsync(Search source, SearchMonitor monitor)
+    public static Task<Search> RunAsync(Search source, SearchMonitor monitor, AutoPolicy? auto = null)
     {
         var start = (source.StartX, source.StartY);
         var goal = (source.GoalX, source.GoalY);
@@ -24,7 +24,7 @@ internal static class SearchJob
 
         return Task.Run(() =>
         {
-            var run = new Search(start, goal, map)
+            var run = auto != null ? Search.RunAuto(start, goal, map, speed, appleStart, auto, monitor) : new Search(start, goal, map)
             {
                 Monitor = monitor,
                 StartingVSpeed = speed,
@@ -42,7 +42,7 @@ internal static class SearchJob
                 NudgePenalty = penalty,
                 SetupOnly = setupOnly
             };
-            run.RunAStar();
+            if (auto == null) run.RunAStar();
             monitor.Cancellation.ThrowIfCancellationRequested();
             run.Monitor = null;
             foreach (var candidate in run.Candidates) candidate.Points.Freeze();

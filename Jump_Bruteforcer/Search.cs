@@ -581,6 +581,7 @@ namespace Jump_Bruteforcer
                 // The shuffle belongs to one search, not to the process.
                 PlayerNode.RerollSeed = 0;
             }
+            if (result.Success && refineAuto) RefineAutoInputs(result.Visited);
             CollectCandidates(result);
             if (result.Success) SearchOutput.WriteStates(Root(), Candidates[0].Inputs, CollisionMap);
             return result.Success ? new SearchResult(Strat, Macro, true, result.Visited) : result;

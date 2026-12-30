@@ -1,12 +1,22 @@
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using System.Windows.Input;
 using Jump_Bruteforcer.UI;
 
 namespace Jump_Bruteforcer.Precision;
 
 public partial class AlignmentWindow : Window
 {
+    private void Guide_Click(object sender, RoutedEventArgs e) => GuidePanel.ShowDialog(this, "alignment");
+
+    private void Alignment_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.F1) return;
+        e.Handled = true;
+        if (!e.IsRepeat) Guide_Click(sender, e);
+    }
+
     private readonly CollisionMap map;
     private CancellationTokenSource? running;
     private string timings = "", macro = "";

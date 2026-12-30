@@ -1,0 +1,425 @@
+{
+  "heading": "Solver guide",
+  "prompt": "Find an option, shortcut or term",
+  "empty": "No matches. Try XA, apple or retry.",
+  "clear": "Clear search",
+  "close": "Close guide",
+  "index": "Topics",
+  "lang": "Guide language",
+  "groups": [
+    {
+      "id": "start",
+      "name": "Quick start",
+      "title": "From a map to a route",
+      "topics": [
+        {
+          "id": "load",
+          "label": "Import map",
+          "body": "Open a .jmap, .cmap or GM82 instances.txt file. If the map has a player start and a warp, their coordinates fill in automatically. Check both markers when one is missing."
+        },
+        {
+          "id": "run",
+          "label": "Start search",
+          "body": "Left-click to set Start and right-click to set Goal. Keep Auto for a first attempt. Start search works directly from Options and Parameters, even with this guide open.",
+          "example": "F5 or Ctrl+Enter starts a search. Shift+F5 stops it."
+        },
+        {
+          "id": "read",
+          "label": "Check the result",
+          "body": "Inspect frames shows the position and inputs at each step. Ctrl+click near a route to jump to that frame. Check the physics used before copying a macro."
+        },
+        {
+          "id": "help",
+          "label": "Find an option",
+          "body": "Open Options with Ctrl+, and return with Esc. Focus a control and press F1, or use a section’s question mark to jump here. Search in English or Chinese. The language switch changes the guide.",
+          "example": "Ctrl+F focuses the guide search. Esc closes the guide."
+        },
+        {
+          "id": "batch",
+          "label": "Batch solve",
+          "body": "Select GM82 room folders with instances.txt. Rooms need both a player start and a warp. Successful rooms get a macro and image in a new export folder. Hover over the final status for the path. Cancel keeps finished exports."
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "name": "Map & coordinates",
+      "title": "Set the starting state",
+      "topics": [
+        {
+          "id": "coordinates",
+          "label": "Start and Goal",
+          "body": "Enter the player origin. Start Y can be fractional. The goal uses an integer row. A route succeeds when rounded Y matches and X is within one pixel, or when the player touches a warp.",
+          "example": "For Goal X 400, X 399 through 401 can qualify."
+        },
+        {
+          "id": "snap",
+          "label": "Snap start or goal",
+          "body": "Drag either marker. Snap searches within 32 px for a valid position if the pointer is blocked. A free start keeps its fractional Y. The goal can snap to a warp. Switch off either checkbox to place that point manually."
+        },
+        {
+          "id": "xa",
+          "label": "Horizontal alignment · XA / X-align",
+          "body": "XA is X mod 3. A normal step moves 3 px and keeps the same XA. Wall contact or a supported A/D nudge can change it. Goal XA describes the marker. The route can finish on a neighboring X.",
+          "example": "X 313 gives XA 1. Moving to 316 keeps XA 1."
+        },
+        {
+          "id": "ya",
+          "label": "Launch height · YA / Y-align",
+          "body": "Players describe Y relative to the floor. On a floor at Y=343, the common .4ya position is 343.4. A game that loads an integer coordinate may apply gravity before the player settles.",
+          "example": "For a full run, keep the actual starting state. Use a settled height only when testing a jump from rest."
+        },
+        {
+          "id": "speed",
+          "label": "Initial vertical speed",
+          "body": "Use 0 at rest. For an airborne start, enter VY in pixels per frame. Negative values move up under normal gravity. Nonzero speed disables automatic launch alignment."
+        },
+        {
+          "id": "apple",
+          "label": "Apple start tick",
+          "body": "Choose the clock on the first input. A covers ticks 0–14 and B covers 15–29, repeating every 30 frames. Fixed A or B freezes a sprite. The result lists which starting ticks work. A macro cannot set the room clock.",
+          "example": "An animated apple may require a more expensive timed search."
+        },
+        {
+          "id": "layers",
+          "label": "Map, Visits and Heuristic",
+          "body": "Map shows collisions and the path. Visits shows where the solver explored. Heuristic shows estimated distance to the goal. For Auto, the heat map is for the final pass. Sections shows queued positions only.",
+          "example": "Wheel to zoom. Middle-drag or Shift+drag to pan. Fit restores the full view."
+        }
+      ]
+    },
+    {
+      "id": "presets",
+      "name": "Search presets",
+      "title": "Choose a starting point",
+      "topics": [
+        {
+          "id": "auto",
+          "label": "Auto · start here",
+          "body": "Stops at the first verified route, then reduces inputs by default. Tries several grids within a shared budget. Open Auto options to lock the precision, change limits or adjust refinement.",
+          "example": "Use this when the engine or difficulty is uncertain."
+        },
+        {
+          "id": "standard",
+          "label": "Standard · manual control",
+          "body": "Uses Double and the original movement rules, with a single A* search. There is no default state limit. Options gives manual control of physics, retry strategy and alternatives.",
+          "example": "For a hard room, set Total states before a long run."
+        },
+        {
+          "id": "precision",
+          "label": "Precision · Float32 launches",
+          "body": "For games that store Y and VY as Float32. Tries precise launch alignment when available, with a finer retry and weight 3. Setup A/D may be enabled. Check whether the game supports it.",
+          "example": "For a tight Double jump, keep Auto or select Double only."
+        },
+        {
+          "id": "maze",
+          "label": "XA maze · sticky vines",
+          "body": "Appears on vine maps. Uses the tested Jtool GMS rules, Float32 and multi-state retry. A/D starts off. A timed search on vines and apples can be large. Try this preset if those movement rules match the game."
+        },
+        {
+          "id": "custom",
+          "label": "Custom and reset",
+          "body": "Editing manual options can change the selected preset to Custom. Options → Reset restores Standard. Parameters → Defaults restores numeric values. Auto → Reset restores Auto. Coordinates stay in place."
+        }
+      ]
+    },
+    {
+      "id": "passes",
+      "name": "Auto passes",
+      "title": "How Auto spends its budget",
+      "topics": [
+        {
+          "id": "autophysics",
+          "label": "Double and Float32 fallback",
+          "body": "With fallback enabled, only the fourth planned pass uses Float32. The rest use Double. Lock either precision if you know the engine. Launch alignment is attempted on the precision pass when eligible."
+        },
+        {
+          "id": "limits",
+          "label": "Pass limits",
+          "body": "The five numbers add up to the main search budget. Each attempt starts at the original position and stops on success. Unused states can fund later attempts. Replanning has a separate budget.",
+          "example": "500k = 500,000 states. 1.5M = 1,500,000."
+        },
+        {
+          "id": "grids",
+          "label": "01–03 · Standard and coarse grids",
+          "body": "The first A* pass uses a 0.1 step for Y and VY. Only if it hits its cap does Auto try two coarser grids, swapping the scales 3 and 4. These merge more similar states and can cover a long map faster."
+        },
+        {
+          "id": "fine",
+          "label": "04–05 · Weighted and fine passes",
+          "body": "Pass 4 favors progress toward the goal. With Float32 enabled it uses the Precision strategy. Pass 5 retains finer differences at a 0.02 step, which often uses more memory."
+        },
+        {
+          "id": "sections",
+          "label": "Standard+ and Sections",
+          "body": "Standard+ retries a capped first pass if more than its original limit remains. Sections can then link precise landings in static rooms using Double. Start on solid ground at zero vertical speed and target a warp. The solver replays the full route from the original start.",
+          "example": "These retries draw from the same total. Neither needs another limit field."
+        }
+      ]
+    },
+    {
+      "id": "refine",
+      "name": "After solving",
+      "title": "Decide how much to simplify",
+      "topics": [
+        {
+          "id": "shorten",
+          "label": "Simplify and shorten",
+          "body": "The default tries to reduce key actions, then removes frames where a shorter replacement still replays. It preserves valid apple start ticks. This usually gives a more playable first route."
+        },
+        {
+          "id": "replan",
+          "label": "Simplify, shorten and replan",
+          "body": "Also searches for shortcuts around long reversals. Extra states for replanning caps that additional work. A new segment must reconnect to the route or reach the finish and pass replay.",
+          "example": "Try this when the route backtracks across a long platform."
+        },
+        {
+          "id": "screen",
+          "label": "Check platforms, jumps and XA",
+          "body": "Skips replans that appear unable to recover the height, landing, vine boost or horizontal alignment. Turning this off tries more detours and may take longer."
+        },
+        {
+          "id": "fixed",
+          "label": "Simplify at fixed length",
+          "body": "Reduces rapid reversals and unnecessary releases while keeping the route length. The exact positions along the way can change."
+        },
+        {
+          "id": "raw",
+          "label": "No extra refinement",
+          "body": "Skips Auto’s additional editing passes after the first route. The underlying search still applies its normal input simplification. Use manual Options to turn off Simplify inputs as well."
+        },
+        {
+          "id": "adaptive",
+          "label": "Adaptive extra passes",
+          "body": "Revisits dense inputs and recently shortened stretches. The extra work scales with route length and search effort. Available with the two shortening modes."
+        }
+      ]
+    },
+    {
+      "id": "physics",
+      "name": "Physics & inputs",
+      "title": "Match the game’s rules",
+      "topics": [
+        {
+          "id": "float",
+          "label": "Float32 (Y, VY)",
+          "body": "Rounds Y and vertical speed to single precision during movement. Leave it off for Double. A rounded value can change which side of a spike you reach. The number of digits shown by a game is only a clue.",
+          "example": "Changing grid scales affects which states survive, not the physics used in replay."
+        },
+        {
+          "id": "jtool",
+          "label": "Jtool GMS physics",
+          "body": "Selects the tested Jtool 6.1 YoYoYo movement rules with collision order 125643. Vines retain horizontal speed, gravity flips immediately and platforms resolve before hazards. Hold jump and press away from a sticky vine to boost.",
+          "example": "Appears for vines, platforms and gravity arrows. Select numerical precision separately."
+        },
+        {
+          "id": "vine",
+          "label": "Vine contact and boost",
+          "body": "Under the Jtool GMS rules with normal gravity, contact sets downward speed to 2 px per frame. Hold jump and press away from the vine to boost. Check the contact frame and exit direction when comparing engines."
+        },
+        {
+          "id": "launch",
+          "label": "Align launch Y",
+          "body": "Attempts a precise straight jump at the start or after approaching a narrow passage. Needs Float32, zero initial VY, one A* route and no vines. Intermediate setup also requires cactus and no apples. Inputs include the approach."
+        },
+        {
+          "id": "cactus",
+          "label": "Disable cactus",
+          "body": "Limits each jump press to one release. Leave this unchecked to allow additional releases during ascent. Restrict it when testing a game or input device that cannot perform those releases.",
+          "example": "An extra +6 in jump notation means another release six frames later."
+        },
+        {
+          "id": "jc",
+          "label": "JC and repeated cancels",
+          "body": "Within one jump, 1f+1+1 releases on the press frame and on each of the next two frames. The solver records at most one Release per frame. A game with separate cancellation buttons may allow other inputs."
+        },
+        {
+          "id": "nudge",
+          "label": "Allow A/D · d-trick",
+          "body": "A or D moves one pixel on a block or platform in supported games. This can line up an otherwise unreachable XA. Turn it off for games without the mechanic."
+        },
+        {
+          "id": "cost",
+          "label": "Setup only and nudge costs",
+          "body": "Setup only confines A/D to the walk to a detected launch column. It needs launch alignment, cactus and no apples or vines. Fastest, Balanced and High cost permit A/D throughout the route and progressively discourage it."
+        }
+      ]
+    },
+    {
+      "id": "strategy",
+      "name": "Search options",
+      "title": "Choose what to optimize",
+      "topics": [
+        {
+          "id": "minimize",
+          "label": "Minimize frames",
+          "body": "Runs a layered search after A* to seek a shorter route. Costs more time and disables launch alignment and retries. State merging can still hide shorter solutions."
+        },
+        {
+          "id": "simplify",
+          "label": "Simplify inputs",
+          "body": "Keeps the frame count while smoothing direction changes and removing redundant releases. For one easy route leave this on and alternatives off.",
+          "example": "Holding right against a wall can replace repeated left and right taps."
+        },
+        {
+          "id": "alternatives",
+          "label": "Collect alternative routes",
+          "body": "Looks for distinct jump patterns. Select a route to update the map, notation and macro. In Parameters, set a limit from 2 to 64. Each extra run costs time and has its own budget. This turns off multi-state retry and launch alignment."
+        },
+        {
+          "id": "single",
+          "label": "Single pass",
+          "body": "Runs A* once. A total of 0 removes the state limit. This is useful for a small jump with known physics, but can run for a long time on a large map."
+        },
+        {
+          "id": "retry",
+          "label": "Fine retry",
+          "body": "Restarts with a separate Y and VY grid after the first pass ends without a route. Both passes share the total. Change the scales in Parameters. Choosing a retry alone keeps the current physics."
+        },
+        {
+          "id": "multi",
+          "label": "Multi-state retry",
+          "body": "Keeps several representatives of one rounded key near obstacles. Helps when similar positions have different futures. It needs one A* route and may use several GB of memory.",
+          "example": "Use this to find one route through a tight gap. Alternatives instead looks for several complete routes."
+        }
+      ]
+    },
+    {
+      "id": "parameters",
+      "name": "Parameters",
+      "title": "Tune the state search",
+      "topics": [
+        {
+          "id": "budget",
+          "label": "Total states and first pass limit",
+          "body": "Total states covers the main A* route and its launch attempts. A positive first pass limit leaves room for a retry. Keep it smaller than the total. Fine retry accepts 0 to wait until the first queue empties.",
+          "example": "With 1M total and 300k first, a capped first pass leaves 700k."
+        },
+        {
+          "id": "scale",
+          "label": "Y scale and VY scale",
+          "body": "Separate nearby heights and vertical speeds when merging states. A larger scale keeps more distinctions and consumes more memory. The first and retry grids can differ.",
+          "example": "Scale 10 gives a 0.1 step. Scale 50 gives 0.02. Range 1–1000."
+        },
+        {
+          "id": "weight",
+          "label": "A* weight",
+          "body": "Multiplies the distance estimate by 1–100. A higher value favors reaching the goal. It can pass over useful detours or produce a longer route."
+        },
+        {
+          "id": "autogrid",
+          "label": "Auto retry grid",
+          "body": "Multi-state retry uses Y/VY scales 6/8 on sticky vines or cycling apples, 10/10 elsewhere. Clear this setting to edit the retry scales."
+        },
+        {
+          "id": "slots",
+          "label": "States per key",
+          "body": "1 keeps one state. 2 splits by the parity of the predicted row three frames later. 4 also considers the row eight frames later. More slots increase search and memory cost."
+        }
+      ]
+    },
+    {
+      "id": "results",
+      "name": "Results & macros",
+      "title": "Read a solution",
+      "topics": [
+        {
+          "id": "verify",
+          "label": "Verified physics",
+          "body": "Auto replays the same inputs at both numeric precisions. “Double only” means the route succeeds in Double but misses the target or dies in Float32. Use the precision that matches your game. Engine rules and apple timing still matter."
+        },
+        {
+          "id": "effort",
+          "label": "Frames and key actions",
+          "body": "Frames counts elapsed game steps. Each jump press, release, A/D tap or direction key change counts as an action. Holding an arrow does not repeat its cost. A reversal counts twice. The +f amount compares with the shortest route collected."
+        },
+        {
+          "id": "notation",
+          "label": "Vertical and horizontal notation",
+          "body": "In vertical inputs, f counts from jump press through release, inclusive. 1f presses and releases on one frame. + counts to another release and p counts the gap to the next press. Horizontally, L and R give direction durations and p means no direction.",
+          "example": "6f+6 8p 1f → jump on F1, release on F6 and F12, press and release on F20."
+        },
+        {
+          "id": "macro",
+          "label": "Copy macro",
+          "body": "Copies the selected route. The > symbol separates frames. J and K represent jump press and release events in the macro format. Check the playback tool’s key mapping and apple tick before using it."
+        },
+        {
+          "id": "failure",
+          "label": "Limit, exhausted or unreachable",
+          "body": "Limit means the pass stopped with work left. Exhausted means its retained states ran out. Unreachable means the distance map could not connect the endpoints. Check the map and physics first. A failed attempt cannot prove impossibility.",
+          "example": "If a queue exhausted, try another grid or physics model before raising the cap."
+        }
+      ]
+    },
+    {
+      "id": "frames",
+      "name": "Frame inspector",
+      "title": "Inspect and compare",
+      "topics": [
+        {
+          "id": "inspect",
+          "label": "Inspect frames",
+          "body": "Frame 0 shows the starting state. Each subsequent position is after that frame’s inputs. Use the local view to check exact Y, XA and collision detail. Toggle Grid, Full map or Fit route for context.",
+          "example": "Routes show actual displacement ΔY. The alignment tool shows vertical speed VY. These can differ on contact with a block."
+        },
+        {
+          "id": "ystring",
+          "label": "Vertical motion · y-string / v-string",
+          "body": "A y-string is the sequence of Y positions across frames. Two jumps can reach the same peak and descend differently. Line up the launch frames, then compare release timing, Y and ΔY."
+        },
+        {
+          "id": "play",
+          "label": "Playback and navigation",
+          "body": "Space plays or pauses at the chosen frame rate. Left and Right step one frame. Home and End jump to either end. Click the tape or use Ctrl+G for a precise frame. Frames shows a local span and All shows the complete route.",
+          "example": "Go to frame accepts 90, F090 or +5. Press ? for shortcuts."
+        },
+        {
+          "id": "events",
+          "label": "Event filters",
+          "body": "Select jumps, releases, same-frame events, input changes or XA changes. Shift+Left or Shift+Right visits the previous or next matching event. The counter shows how many matches have been reached."
+        },
+        {
+          "id": "compare",
+          "label": "Compare routes",
+          "body": "With multiple routes, choose a reference and a sync point. Keys and XY locate the first difference in the shared interval. Page Up and Page Down switch routes. End compare restores the saved frames and filters."
+        }
+      ]
+    },
+    {
+      "id": "alignment",
+      "name": "Precise Y",
+      "title": "Adjust Y at a fixed X",
+      "topics": [
+        {
+          "id": "align",
+          "label": "Precise Y alignment",
+          "body": "Use this separate tool when you already know the desired Y. It finds the fewest jump presses in the Float32 model at a fixed X on a solid floor under normal gravity. Cactus and A/D are disabled.",
+          "example": "For automatic setup during a route, use Align launch Y instead."
+        },
+        {
+          "id": "target",
+          "label": "Start Y at rest and target",
+          "body": "Enter the known starting height at rest. A target between 0 inclusive and 1 exclusive replaces the fractional part. Check the displayed Float32 values for rounding before solving.",
+          "example": "With start 407.4, .49 and 407.49 request the same target."
+        },
+        {
+          "id": "rest",
+          "label": "Single jumps only",
+          "body": "Enable this to settle after each jump. Leave it off to allow air jumps or another press before settling. The minimum number of jump presses may take more frames."
+        },
+        {
+          "id": "timing",
+          "label": "Timings and early launches",
+          "body": "Press and Release are input frames. Early means pressing before settling. Wait through the final End frame even if the target Y appears sooner. Copy timings exports the table. Inspect frames shows the exact motion."
+        },
+        {
+          "id": "bh",
+          "label": "Early ground jumps · BH / .5ya BH",
+          "body": "A bunny hop can use a ground jump while the player is still descending. The specific case exactly half a pixel above the floor is also called VFPI bhop.",
+          "example": "Early alone cannot identify a .5ya BH. Check the exact Y before the press against the floor. A half-pixel collision boundary and accumulated rounding error are different effects."
+        }
+      ]
+    }
+  ]
+}
