@@ -170,6 +170,7 @@ internal sealed partial class RouteShortener
             newScore.Reversals > score.Reversals || newScore.Horizontal > score.Horizontal) return false;
         if (checkOther && !Trace(start, join, cut, alternate, nextAlt, other, finishAlt)) return false;
         if (timed && (SafeStarts(next, start, join, cut) & protectedTicks) != protectedTicks) return false;
+        if (scanningFloors && !AcceptReturn(start, count-cut)) return false;
         count -= cut;
         Array.Copy(next, start, path, start, count - start + 1);
         if (checkOther) Array.Copy(nextAlt, start, alternate, start, count - start + 1);

@@ -1,0 +1,55 @@
+<Window x:Class="Jump_Bruteforcer.UI.AssistWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Jump_Bruteforcer.UI"
+        Title="{ui:Tr Edit.Title}" Style="{StaticResource WorkbenchWindow}"
+        WindowStartupLocation="CenterOwner" Width="552" SizeToContent="Height" ResizeMode="NoResize">
+    <StackPanel Margin="18,16">
+        <TextBlock Style="{StaticResource Heading}" Text="{ui:Tr Edit.Heading}"/>
+        <TextBlock x:Name="SourceText" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource StartColor}" Margin="0,6,0,16"/>
+        <StackPanel x:Name="Fields">
+            <Border Style="{StaticResource Section}" Padding="14,12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="{ui:Tr Edit.XA}" Margin="0,0,0,5"/>
+                            <ComboBox x:Name="Phase" MinHeight="34"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Text="{ui:Tr Edit.Extra}" Margin="0,0,0,5"/>
+                            <TextBox x:Name="Extra" Text="12" MaxLength="3" MinHeight="34"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                            <TextBlock Text="{ui:Tr Edit.Band}" Margin="0,0,0,5"/>
+                            <TextBox x:Name="Band" Text="32" MaxLength="3" MinHeight="34"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3">
+                            <TextBlock Text="{ui:Tr Edit.Limit}" Margin="0,0,0,5"/>
+                            <TextBox x:Name="Cap" Text="40000" MaxLength="6" MinHeight="34"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{ui:Tr Edit.Target}" Margin="0,10,0,2" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    <CheckBox x:Name="Plain" Content="{ui:Tr Edit.Plain}" IsChecked="True" Margin="0,12,0,6"/>
+                    <CheckBox x:Name="Freeze" Content="{ui:Tr Edit.Freeze}" IsChecked="True"/>
+                    <TextBlock Text="{ui:Tr Edit.FreezeHelp}" Margin="20,4,0,2" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <Border Margin="0,12,0,14" Padding="14,10" Background="{StaticResource Readout}" MinHeight="92">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="Status" Foreground="{StaticResource Accent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Detail" Margin="0,5,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+        <DockPanel>
+            <Button DockPanel.Dock="Left" x:Name="TryNow" Content="{ui:Tr Edit.Test}" Style="{StaticResource Primary}"
+                    IsDefault="True" MinWidth="106" Click="OnTry"/>
+            <Button DockPanel.Dock="Right" Content="{ui:Tr Common.Close}" IsCancel="True" Margin="8,0,0,0"/>
+            <Button DockPanel.Dock="Right" x:Name="Copy" Content="{ui:Tr Edit.Copy}" Click="OnCopy" Margin="8,0,0,0" IsEnabled="False"/>
+            <Button x:Name="Inspect" HorizontalAlignment="Right" Content="{ui:Tr Edit.View}" Click="OnView" IsEnabled="False"/>
+        </DockPanel>
+    </StackPanel>
+</Window>

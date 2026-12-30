@@ -25,6 +25,8 @@
             <Button DockPanel.Dock="Right" VerticalAlignment="Center" IsCancel="True" Content="{ui:Tr Common.Close}"/>
             <Button DockPanel.Dock="Right" VerticalAlignment="Center" Content="?" ToolTip="{ui:Tr Frame.Help}"
                     AutomationProperties.Name="{ui:Tr Frame.Keys}" Click="ToggleHelp" Margin="0,0,6,0"/>
+            <Button x:Name="EditFloor" DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed"
+                    Content="{ui:Tr Edit.Button}" Margin="0,0,8,0"/>
             <Button x:Name="Compare" DockPanel.Dock="Right" VerticalAlignment="Center" Click="ToggleCompare" Content="{ui:Tr Frame.Compare}"
                     MinWidth="92" Margin="0,0,8,0" ToolTip="{ui:Tr Frame.CompareTip}"/>
             <ComboBox x:Name="Picker" DockPanel.Dock="Right" VerticalAlignment="Center" Width="285" Margin="10,0"

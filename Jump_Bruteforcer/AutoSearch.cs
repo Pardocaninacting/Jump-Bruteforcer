@@ -8,7 +8,7 @@ internal sealed record AutoPolicy(
     int Weighted = 4_000_000, int Fine = 12_000_000,
     bool FloatFallback = true, bool SetupNudge = true, bool FloatOnly = false, bool Refine = true, bool Shorten = true,
     bool Replan = false, int ReplanLimit = 600_000, bool ScreenTurns = true, bool Adaptive = true,
-    RescueMode Rescue = RescueMode.Late)
+    RescueMode Rescue = RescueMode.Late, bool FloorLoops = true)
 {
     public int Total => checked(First + Compact + Swap + Weighted + Fine);
 }
@@ -111,6 +111,7 @@ public partial class Search
         AdaptiveSteps = extra.Steps;
         AdaptivePasses = extra.Passes;
         if (extra.Changed && ReachesGoal(extra.Inputs)) SetSolution(root, extra.Inputs);
+        if (allowLoops) TrimReturns(root, otherRoot, visited);
         AdaptiveElapsed = Stopwatch.GetElapsedTime(timer);
     }
 
@@ -251,7 +252,7 @@ public partial class Search
             {
                 StartingVSpeed = speed, AppleStart = tick, Monitor = monitor, refineAuto = policy.Refine,
                 shortenAuto = policy.Refine && policy.Shorten,
-                adaptiveAuto = policy.Adaptive, priorVisits = used,
+                adaptiveAuto = policy.Adaptive, allowLoops = policy.FloorLoops, priorVisits = used,
                 screenTurns = policy.ScreenTurns,
                 replanLimit = policy.Replan && policy.Refine && policy.Shorten ? policy.ReplanLimit : 0
             };

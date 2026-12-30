@@ -66,6 +66,8 @@ For a narrow jump in a Float32 game, import the map, keep its start and warp, se
 
 **After solving** defaults to reducing key changes and trying to save frames. Adaptive passes revisit dense inputs and recently edited sections. Select fixed length to keep the frame count, or disable extra refinement to keep the initial solution with ordinary input simplification. Replanning can replace long detours and has a separate state allowance. Screening skips turns that appear necessary given the next landing, jump or horizontal alignment. Disabling it can find more shortcuts at a higher cost.
 
+Auto can shorten a detour that returns to the same floor and horizontal alignment. It replays the remaining inputs to catch even small differences in landing Y. To experiment with another way back, open **Inspect frames**, select a frame on the floor and choose **Edit segment** on supported static maps.
+
 Check **Solution** before exporting. **Verified in Double only** means the solver reached the goal in Double and the same inputs failed in Float32. Verify the precision and engine rules for your game. The pass log and refinement timings follow the inputs. **Nodes** counts work across Auto passes. **Visits** shows the final pass, and for Sections it covers queued positions. A limit or an exhausted grid can still leave valid routes undiscovered.
 
 ### Search options

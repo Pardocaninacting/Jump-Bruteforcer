@@ -444,6 +444,7 @@ public partial class MainWindow : Window
         {
             Owner = this
         };
+        inspector.EnableAssist(search);
         inspector.ShowDialog();
         search.SelectedCandidateIndex = inspector.SelectedTrack;
     }
