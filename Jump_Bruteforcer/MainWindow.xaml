@@ -295,6 +295,10 @@
                             <Rectangle Panel.ZIndex="4" x:Name="ViaShape" Visibility="Collapsed" Stroke="#78D8FF" Fill="#4578D8FF" IsHitTestVisible="False"/>
                             <Polyline x:Name="SolutionPath" Stroke="{StaticResource StartColor}" StrokeThickness="2" Points="{Binding PlayerPath}" IsHitTestVisible="False"/>
                             <Path x:Name="FrameDots" Fill="{StaticResource StartColor}" Stroke="{StaticResource Inset}"/>
+                            <Path x:Name="OriginalStart" Visibility="Collapsed" Fill="{StaticResource Inset}" StrokeThickness="1.6"
+                                  Stroke="{StaticResource StartColor}" Data="M-5,0 A5,5 0 1 1 5,0 A5,5 0 1 1 -5,0 Z"/>
+                            <Path x:Name="OriginalGoal" Visibility="Collapsed" Fill="{StaticResource Inset}" StrokeThickness="1.6"
+                                  Stroke="{StaticResource GoalColor}" Data="M0,-7 L7,0 L0,7 L-7,0 Z"/>
                             <Path x:Name="StartMarker" Stroke="{StaticResource Inset}" StrokeThickness="1.5" Fill="{StaticResource StartColor}">
                                 <Path.Data>
                                     <EllipseGeometry x:Name="StartCircle" RadiusX="6" RadiusY="6">
@@ -829,6 +833,15 @@
                     <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Status.Time}" Margin="24,0,8,0"/>
                     <TextBlock x:Name="Duration" FontFamily="{StaticResource Numeric}" Text="—" VerticalAlignment="Center"/>
                 </StackPanel>
+                <Button x:Name="RestoreEndpoints" DockPanel.Dock="Left" Style="{StaticResource InlineAction}"
+                        Visibility="Collapsed" Margin="0,0,12,0" Foreground="{StaticResource Accent}"
+                        Click="RestoreClick" ui:GuidePanel.Topic="previous" AutomationProperties.Name="{ui:Tr Previous.Restore}"
+                        AutomationProperties.AcceleratorKey="Ctrl+Z">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource ToolIcon}" Data="M6,1 L1,6 6,11 M1,6 H9 C14,6 16,8 16,14"/>
+                        <TextBlock Text="{ui:Tr Previous.Restore}"/>
+                    </StackPanel>
+                </Button>
                 <Grid>
                     <DockPanel x:Name="StatusLine">
                         <Ellipse x:Name="Signal" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0"/>

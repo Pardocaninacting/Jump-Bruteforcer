@@ -55,10 +55,11 @@ public partial class MainWindow : Window
         RefreshWorkspace();
     }
 
-    // An invalid edit cannot reach the numeric binding but still invalidates the old macro.
+    // An unfinished edit may not have reached the binding source yet.
     private void RouteEdited(object sender, TextChangedEventArgs e)
     {
-        if (!busy && hasResults && ((TextBox)sender).IsKeyboardFocused) ClearResult();
+        if (sender != SpeedField) RefreshEndpoints();
+        else if (!busy && hasResults && SpeedField.IsKeyboardFocused) ClearResult();
     }
 
     private Func<string>? statusText;
@@ -93,6 +94,7 @@ public partial class MainWindow : Window
         if (durationSeconds.HasValue) Duration.Text = T("Status.Duration", durationSeconds);
         if (Probe.IsVisible) UpdateProbe(Mouse.GetPosition(MapHost));
         if (hasResults) RefreshSolution();
+        ShowPrevious(editingEndpoints);
         RefreshWalls();
         LayoutResult();
     }
@@ -128,7 +130,8 @@ public partial class MainWindow : Window
             or nameof(Search.AppleStart) or nameof(Search.UseJtoolPhysics);
         if (settingsChanged) RefreshSetup();
         else if (routeChanged && autoMode) RefreshAutoSummary();
-        if (!busy && hasResults && (routeChanged || settingsChanged)) ClearResult();
+        if (routeChanged) RefreshEndpoints();
+        if (!busy && hasResults && settingsChanged) ClearResult();
     }
 
     private void UpdateOptionHints()
@@ -166,6 +169,8 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        completed = null;
+        ShowPrevious(false);
         Layers.Visibility = Metrics.Visibility = Visibility.Collapsed;
         ResetWalls();
         PresentAdvice(null);
@@ -259,14 +264,23 @@ public partial class MainWindow : Window
         }
         using var request = new CancellationTokenSource();
         running = request;
+        var resume = SuspendResult();
         SetBusy(true);
         try
         {
-            ClearResult();
+            if (resume == null) ClearResult();
             await SolveAsync(request.Token);
         }
-        catch (OperationCanceledException) { SetStatus(() => T("Status.Canceled"), "Muted"); }
-        catch (Exception ex) { SetStatus(() => ErrorText(ex), "ErrorColor"); }
+        catch (OperationCanceledException)
+        {
+            resume?.Invoke();
+            SetStatus(() => T(resume == null ? "Status.Canceled" : "Previous.Canceled"), "Muted");
+        }
+        catch (Exception ex)
+        {
+            resume?.Invoke();
+            SetStatus(() => ErrorText(ex), "ErrorColor");
+        }
         finally { running = null; SetBusy(false); }
     }
 
@@ -340,11 +354,15 @@ public partial class MainWindow : Window
             durationSeconds = elapsed.Elapsed.TotalSeconds;
             Duration.Text = T("Status.Duration", durationSeconds);
         }
+        hasResults = false;
         search.PropertyChanged -= SearchChanged;
         search = result;
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        RememberRun();
+        SolutionPath.Visibility = FrameDots.Visibility = Visibility.Visible;
+        InspectButton.IsEnabled = CopyMacroButton.IsEnabled = false;
         wallPreview=room.Length==0?monitor.WallPrefix:null;
         PresentAdvice(room.Length==0?search.Advice:null);
         SelectWallTrail();
@@ -355,6 +373,7 @@ public partial class MainWindow : Window
         Layers.Visibility = Metrics.Visibility = Visibility.Visible;
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
+        DisplayLayer();
         SolutionText.ScrollToHome();
         string Mode()
         {
@@ -478,7 +497,7 @@ public partial class MainWindow : Window
         {
             Owner = this
         };
-        inspector.EnableAssist(search);
+        inspector.EnableAssist(search, completed?.Source);
         inspector.ShowDialog();
         search.SelectedCandidateIndex = inspector.SelectedTrack;
     }
@@ -495,9 +514,7 @@ public partial class MainWindow : Window
 
     private void Layer_Checked(object sender, RoutedEventArgs e)
     {
-        if (ImageHeatMap == null) return;
-        ImageHeatMap.Source = sender == VisitsView ? VisualizeSearch.stateMap :
-            sender == HeuristicView ? VisualizeSearch.heuristicMap : null;
+        if (ImageHeatMap != null) DisplayLayer();
     }
 
     private void UpdateFrameDots()
@@ -540,6 +557,7 @@ public partial class MainWindow : Window
         StartMarker.StrokeThickness = 1.5 * unit;
         PreviewStartCircle.RadiusX = PreviewStartCircle.RadiusY = 6 * unit;
         PreviewStartMarker.StrokeThickness = 1.5 * unit;
+        OriginalStart.RenderTransform = OriginalGoal.RenderTransform = new ScaleTransform(unit, unit);
         GoalMarker.RenderTransform = new ScaleTransform(unit, unit);
         PreviewGoalMarker.RenderTransform = new ScaleTransform(unit, unit);
         ScaleLabel.Text = $"{viewport.Scale * 100:0}%";
@@ -660,7 +678,8 @@ public partial class MainWindow : Window
             (search.GoalX, search.GoalY) = (pick.X, pick.GoalRow);
 
         string ActionName() => drag.Result.Snapped ? T("Pick.Snapped") : T("Pick.Set");
-        SetStatus(() => T("Pick.Result", Endpoint(), ActionName(), pick.X, CoordinateText.Exact(pick.StartY)), drag.Start ? "StartColor" : "GoalColor");
+        if (editingEndpoints) SetStatus(PreviousSummary, "Accent");
+        else SetStatus(() => T("Pick.Result", Endpoint(), ActionName(), pick.X, CoordinateText.Exact(pick.StartY)), drag.Start ? "StartColor" : "GoalColor");
         UpdateProbe(cursor);
         return true;
     }
@@ -681,6 +700,13 @@ public partial class MainWindow : Window
         }
         if(e.Key==Key.Escape&&pickingVia){StopVia();e.Handled=true;return;}
         var modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.Z && modifiers == ModifierKeys.Control && editingEndpoints && !busy &&
+            Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false })
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) RestoreLastEndpoints();
+            return;
+        }
         if (e.Key == Key.O && modifiers == ModifierKeys.Control)
         {
             e.Handled = true;
@@ -874,7 +900,7 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(search.Macro);
-            SetStatus(() => T("Status.Copy"), "GoalColor");
+            SetStatus(() => T(editingEndpoints ? "Previous.Copied" : "Status.Copy"), "GoalColor");
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {

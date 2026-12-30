@@ -35,7 +35,7 @@ public partial class MainWindow
     private void SetVia(Waypoint? next)
     {
         if(waypoint!=next&&!busy&&hasResults){
-            if(next!=null && search.CheckExisting(next)){
+            if(!editingEndpoints && next!=null && search.CheckExisting(next)){
                 RefreshSolution();
                 SolutionText.ScrollToHome();
                 SetStatus(()=>T("Via.Kept",search.ViaFrame),"GoalColor");

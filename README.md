@@ -15,7 +15,9 @@ The map shows where the player's center can move. Obstacles are expanded by the 
 1. Drop a single map onto the welcome screen or use **Import map** (Ctrl+O) to open a JMAP, CMAP or GM82 `instances.txt` file.
 2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
 3. Keep **Auto** for a first attempt or choose a [manual preset](#search-presets). Press **F5** or click **Start search**. A percentage shows the share of the state budget used. Time per state varies. **Cancel search** stops the current job.
-4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Use the expand button beside **Copy macro** for long routes. Short windows open successful results at full sidebar height. Choose **Setup** or press Esc to return. Editing a route or changing maps clears the previous result.
+4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Use the expand button beside **Copy macro** for long routes. Short windows open successful results at full sidebar height. Choose **Setup** or press Esc to return.
+
+After a search, changing the start or goal keeps the last result available for inspection and copying. Solid markers show the new points. Outlines and the faded route show the previous search. Use **Restore points** or press **Ctrl+Z** outside an editable field to bring back both coordinates. F5 searches the new points. Canceling keeps the previous result. A completed search replaces it, even if no route is found. Loading another map, changing the initial speed or editing search settings can clear it.
 
 ### Interface language / 界面语言
 

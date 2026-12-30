@@ -8,7 +8,7 @@ namespace Jump_Bruteforcer.UI;
 
 public partial class FrameInspector
 {
-    internal void EnableAssist(Search run)
+    internal void EnableAssist(Search run, FloorAssist.Source? source=null)
     {
         if (run.ViaMark!=null || run.StartingVSpeed!=0 || run.CollisionMap.HasApples || run.CollisionMap.HasVines ||
             run.CollisionMap.JtoolPhysics || run.CollisionMap.Platforms.Count!=0 ||
@@ -17,7 +17,7 @@ public partial class FrameInspector
         EditFloor.Click+=(_,_)=>{
             Stop();
             var route=run.Candidates[SelectedTrack];
-            new AssistWindow(run, route, track.Frame, FileLabel.Text, mapA) { Owner=this }.ShowDialog();
+            new AssistWindow(run, route, track.Frame, FileLabel.Text, mapA, source) { Owner=this }.ShowDialog();
         };
     }
 }
@@ -34,12 +34,12 @@ public partial class AssistWindow : Window
     private readonly CancellationTokenSource lifetime=new();
     internal FloorAssist.Patch? Proposed {get;private set;}
 
-    internal AssistWindow(Search solver, SolutionCandidate route, int frame,string file,ImageSource? map)
+    internal AssistWindow(Search solver, SolutionCandidate route, int frame,string file,ImageSource? map,FloorAssist.Source? source=null)
     {
         InitializeComponent();
         Closed+=(_,_)=>{closed=true; lifetime.Cancel();};
         run=solver;after=frame;inputs=route.Inputs.ToList();precision=route.Physics;
-        start=new(run.StartX,run.StartY,(run.GoalX,run.GoalY));
+        start=source??new(run.StartX,run.StartY,(run.GoalX,run.GoalY));
         title=file; picture=map;
         var here=route.Points[frame];
         SourceText.Text=T("Edit.Start",frame,(int)here.X,(int)here.X%3,CoordinateText.Exact(here.Y));

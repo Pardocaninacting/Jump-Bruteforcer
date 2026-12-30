@@ -45,6 +45,8 @@ public class TestGuide
     [InlineData("必经区", "waypoint")]
     [InlineData("换相", "walls")]
     [InlineData("XA changes", "walls")]
+    [InlineData("恢复起终点", "previous")]
+    [InlineData("Restore points", "previous")]
     [InlineData("Ctrl+O", "load")]
     [InlineData("YA", "ya")]
     [InlineData("YA偏移", "float")]

@@ -729,5 +729,12 @@
   "Walls.Pick": "选择 XA0、1 或 2 查看候选墙面",
   "Home.Drop": "将地图拖到这里",
   "Home.OptionsTip": "导入地图前显示或收起起终点与搜索预设。",
-  "Home.ImportTip": "导入地图 · Ctrl+O"
+  "Home.ImportTip": "导入地图 · Ctrl+O",
+  "Previous.Title": "上次结果",
+  "Previous.Restore": "恢复起终点",
+  "Previous.Restored": "已恢复上次搜索的起终点",
+  "Previous.Help": "恢复上次搜索的起点和终点 · Ctrl+Z（编辑框外）",
+  "Previous.Origin": "上次搜索  ({0}, {1}) → ({2}, {3})   ·   F5 搜新坐标",
+  "Previous.Canceled": "已取消，保留上次结果",
+  "Previous.Copied": "已复制上次搜索的宏"
 }

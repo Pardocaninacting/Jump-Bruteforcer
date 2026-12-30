@@ -34,7 +34,7 @@ public partial class MainWindow
         if(hasResults && search.SelectedCandidateIndex>=0 && search.SelectedCandidateIndex<search.Candidates.Count &&
             (WallOpen||shownAdvice?.Pick!=null)){
             var c=search.Candidates[search.SelectedCandidateIndex];
-            wallRoute=search.ChangesFor(c,waypoint??shownAdvice?.Pick?.Floor);
+            wallRoute=search.ChangesFor(c,waypoint??shownAdvice?.Pick?.Floor,completed?.Source);
         }
         focus=0;
         if(DisplayTrail is {MarkFrame:>=0} t){
@@ -102,7 +102,7 @@ public partial class MainWindow
         if(chain.Length!=0){
             string xs=string.Join(" → ",chain.Select(e=>"X"+e.X));
             AdviceWalls.Content=T("Walls.Focus",chain.Length<=3?xs:"… → X"+chain[^1].X);
-            AdviceWalls.ToolTip=xs+" · "+(IsPartial?T("Walls.Local",t!.Frames):T("Walls.Full"));
+            AdviceWalls.ToolTip=xs+" · "+(IsPartial?T("Walls.Local",t!.Frames):T(editingEndpoints ? "Previous.Title" : "Walls.Full"));
         }
         if(!WallOpen)return;
         if(!RouteMode){
@@ -118,7 +118,7 @@ public partial class MainWindow
         WallSeek.Visibility=RouteMode&&n>0?Visibility.Visible:Visibility.Collapsed;
         WallInfo.ToolTip=WallState.ToolTip=T("Walls.Detail");
         if(RouteMode){
-            WallState.Text=t==null?T("Walls.Pick"):IsPartial?T("Walls.Local",t.Frames):T("Walls.Full")+"  ·  "+t.Frames+"f";
+            WallState.Text=t==null?T("Walls.Pick"):IsPartial?T("Walls.Local",t.Frames):T(editingEndpoints ? "Previous.Title" : "Walls.Full")+"  ·  "+t.Frames+"f";
             if(t==null||n==0)WallInfo.Text=T(t==null?"Walls.NoRoute":"Walls.NoChange");
             else{
                 var e=t.Changes[focus];

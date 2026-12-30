@@ -729,5 +729,12 @@
   "Walls.Pick": "Select an XA to show possible walls",
   "Home.Drop": "Drop a map here",
   "Home.OptionsTip": "Show or hide the setup panel before importing a map.",
-  "Home.ImportTip": "Import a map · Ctrl+O"
+  "Home.ImportTip": "Import a map · Ctrl+O",
+  "Previous.Title": "Previous",
+  "Previous.Restore": "Restore points",
+  "Previous.Restored": "Restored the last search’s start and goal",
+  "Previous.Help": "Restore both endpoints · Ctrl+Z outside text fields",
+  "Previous.Origin": "Last search  ({0}, {1}) → ({2}, {3})   ·   F5 to search new points",
+  "Previous.Canceled": "Canceled. Previous result kept.",
+  "Previous.Copied": "Copied the previous route’s macro"
 }

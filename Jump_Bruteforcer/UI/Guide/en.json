@@ -47,6 +47,12 @@
       "title": "Set the starting state",
       "topics": [
         {
+          "id": "previous",
+          "label": "Restore points · Previous result",
+          "body": "After editing endpoints, solid markers show the next search. Outlines and the faded route mark the last search. You can still inspect frames, switch candidates and copy its macro.",
+          "example": "Use Restore points or press Ctrl+Z outside text fields. F5 searches from the new points. Canceling keeps the previous result. Completing the search replaces it. Changing maps, search options or initial speed resets it."
+        },
+        {
           "id": "coordinates",
           "label": "Start and Goal",
           "body": "Enter the player origin. Start Y can be fractional. The goal uses an integer row. A route succeeds when rounded Y matches and X is within one pixel, or when the player touches a warp.",
