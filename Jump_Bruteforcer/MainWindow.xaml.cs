@@ -160,6 +160,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        PresentAdvice(null);
         ViaInspect.Visibility=Visibility.Collapsed;
         SolutionText.Clear();
         durationSeconds = null;
@@ -263,7 +264,7 @@ public partial class MainWindow : Window
             ExpandSolution(false);
             ShowProgress(new("Progress.Prepare"), 0);
         }
-        else progress = null;
+        else {progress = null; if(!hasResults)PresentAdvice(null);}
         Toolbar.IsEnabled = MapColumn.IsEnabled = RoutePanel.IsEnabled = !value;
         SearchHelp.IsEnabled = OpenSettings.IsEnabled = Presets.IsEnabled = !value;
         CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -291,6 +292,7 @@ public partial class MainWindow : Window
         void RefreshProgress()
         {
             if (token.IsCancellationRequested) return;
+            if(room.Length==0 && monitor.Suggestion is {} info && info!=shownAdvice)PresentAdvice(info);
             var phase = monitor.Phase;
             int visited = monitor.Visited;
             ShowProgress(phase, visited);
@@ -305,7 +307,7 @@ public partial class MainWindow : Window
         Search result;
         try
         {
-            result = await SearchJob.RunAsync(search, monitor, autoMode ? autoPolicy with {Via=room.Length==0 ? waypoint : null} : null);
+            result = await SearchJob.RunAsync(search, monitor, autoMode ? autoPolicy with {Via=room.Length==0 ? waypoint : null,Guide=room.Length==0?autoPolicy.Guide:Guidance.Off} : null);
             token.ThrowIfCancellationRequested();
         }
         finally
@@ -319,6 +321,7 @@ public partial class MainWindow : Window
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        PresentAdvice(room.Length==0?search.Advice:null);
         RefreshSolution();
         ExpandSolution(false);
         UpdateFrameDots();

@@ -8,7 +8,7 @@ namespace Jump_Bruteforcer;
 public partial class MainWindow
 {
     private bool autoMode = true;
-    private AutoPolicy autoPolicy = new();
+    private AutoPolicy autoPolicy = new(Guide:Guidance.Suggest);
     private bool loadingAuto;
     private TextBox[] AutoFields => [AutoFirst, AutoCompact, AutoSwap, AutoWeighted, AutoFine];
 
@@ -16,6 +16,7 @@ public partial class MainWindow
     {
         foreach (var box in AutoFields) box.TextChanged += (_, _) => EditAutoLimits();
         AutoReplanLimit.TextChanged += (_, _) => EditAutoLimits();
+        AdviceMode.SelectionChanged += (_,_)=>EditAutoLimits();
         AutoFloat.SelectionChanged += (_, _) => EditAutoLimits();
         AutoNudge.Click += (_, _) => EditAutoLimits();
         AutoRepeat.Click += (_, _) => EditAutoLimits();
@@ -36,11 +37,12 @@ public partial class MainWindow
             !search.CollisionMap.HasApples && !search.CollisionMap.JtoolPhysics && search.CollisionMap.Platforms.Count == 0 &&
             (uint)search.StartX < Map.WIDTH && search.StartY >= 0 && search.StartY < Map.HEIGHT &&
             (search.CollisionMap.GetCollisionTypes(search.StartX, search.StartY + 1, false) & CollisionType.Solid) != 0;
-        StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
+        StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0) + (retry?(int)autoPolicy.Guide:0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
             (align ? T("Auto.Align") : "");
         if(waypoint!=null)StrategyLabel.Text=T("Via.Plan");
         AutoSectionsNote.Text = waypoint!=null?T("Via.Note"):blocked ??
             T("Auto.SectionNote");
+        RefreshAdviceMode();
         AutoScaleNotes();
     }
 
@@ -120,6 +122,7 @@ public partial class MainWindow
         {
             MarkError(null);
             var p = autoPolicy;
+            AdviceMode.SelectedIndex=(int)p.Guide;
             AutoFloat.SelectedIndex = p.FloatOnly ? 2 : p.FloatFallback ? 0 : 1;
             AutoNudge.IsChecked = AutoNudge.IsEnabled && p.SetupNudge && p.FloatFallback;
             AutoRefine.SelectedIndex = !p.Refine ? 3 : !p.Shorten ? 2 : p.Replan ? 1 : 0;
@@ -175,7 +178,7 @@ public partial class MainWindow
         // Preserve the preference while a map or physics choice prevents A/D.
         bool nudge = AutoNudge.IsEnabled ? AutoNudge.IsChecked == true : autoPolicy.SetupNudge;
         var next = new AutoPolicy(v[0], v[1], v[2], v[3], v[4], AutoFloat.SelectedIndex != 1, nudge, AutoFloat.SelectedIndex == 2,
-            AutoRefine.SelectedIndex != 3, AutoRefine.SelectedIndex is 0 or 1, replan, extra, AutoScreenTurns.IsChecked == true, AutoRepeat.IsChecked == true);
+            AutoRefine.SelectedIndex != 3, AutoRefine.SelectedIndex is 0 or 1, replan, extra, AutoScreenTurns.IsChecked == true, AutoRepeat.IsChecked == true, Guide:(Guidance)Math.Max(0,AdviceMode.SelectedIndex));
         if (autoPolicy == next) return;
         autoPolicy = next;
         if (hasResults) ClearResult();

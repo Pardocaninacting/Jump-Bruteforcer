@@ -40,6 +40,7 @@ public partial class MainWindow
                 SetStatus(()=>T("Via.Kept",search.ViaFrame),"GoalColor");
             }else ClearResult();
         }
+        shownAdvice=null;
         waypoint=next;
         StopVia();
         if(autoMode)RefreshAutoSummary();
@@ -55,6 +56,7 @@ public partial class MainWindow
     private void RefreshVia()
     {
         if(ViaBar==null||ViaShape==null)return;
+        RefreshAdvice();
         ViaPick.IsEnabled=autoMode;
         ViaPick.ToolTip=autoMode?T("Via.Tip"):T("Via.Manual");
         ViaPick.Content=pickingVia?T("Via.Cancel"):T("Via.Name");
@@ -93,6 +95,9 @@ public partial class MainWindow
     }
     private void PaintVia(Waypoint? mark)
     {
+        bool suggested=mark==null&&!pickingVia&&autoMode&&shownAdvice?.Pick!=null;
+        if(suggested)mark=shownAdvice!.Pick!.Floor;
+        ViaShape.StrokeDashArray=suggested?new System.Windows.Media.DoubleCollection{4,2}:null;
         ViaArrow.Visibility=ViaShape.Visibility=mark==null?Visibility.Collapsed:Visibility.Visible;
         if(mark==null)return;
         double stroke=Math.Max(.25,1.6/viewport.Scale);

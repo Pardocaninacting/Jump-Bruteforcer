@@ -8,7 +8,7 @@ internal sealed record AutoPolicy(
     int Weighted = 4_000_000, int Fine = 12_000_000,
     bool FloatFallback = true, bool SetupNudge = true, bool FloatOnly = false, bool Refine = true, bool Shorten = true,
     bool Replan = false, int ReplanLimit = 600_000, bool ScreenTurns = true, bool Adaptive = true,
-    RescueMode Rescue = RescueMode.Late, bool FloorLoops = true, Waypoint? Via = null)
+    RescueMode Rescue = RescueMode.Late, bool FloorLoops = true, Waypoint? Via = null, Guidance Guide = Guidance.Off)
 {
     public int Total => checked(First + Compact + Swap + Weighted + Fine);
 }
@@ -154,6 +154,8 @@ public partial class Search
 
     internal static string StageName(TextCatalog text, string stage) => stage switch
     {
+        "XA probe" => text["Suggest.Probe"],
+        "XA try" => text["Suggest.Try"],
         "Via" => text["Via.Name"],
         "Standard" => text["Preset.Standard"],
         "Grid 3/4" => text["Pass.Grid34"],
@@ -184,7 +186,7 @@ public partial class Search
             if(ViaMark!=null)return ViaFailure(text)+"\n\n"+FormatPasses(text);
             string reason = AutoVisited == 0 ? "Report.Blocked" :
                 AutoIncomplete ? "Report.Incomplete" : "Report.NotFound";
-            return text[reason] + "\n\n" + FormatPasses(text);
+            return text[reason] + (Advice is { Pick:null, Reason:"mixed" or "no-floor" or "cap" } ? text["Suggest.None"]:"") + "\n\n" + FormatPasses(text);
         }
         string details = "";
         string summary = text.Format("Report.Mode", StageName(text, AutoStage), Physics) +
@@ -253,6 +255,7 @@ public partial class Search
         var token = monitor.Cancellation;
         Search run = null!;
         string stage = "";
+        Advice? advice=null;
         Search CreateRun() => new Search(start, goal, map)
             {
                 StartingVSpeed = speed, AppleStart = tick, Monitor = monitor, refineAuto = policy.Refine,
@@ -262,11 +265,12 @@ public partial class Search
                 replanLimit = policy.Replan && policy.Refine && policy.Shorten ? policy.ReplanLimit : 0
             };
 
+        int AddedSteps()=> (advice?.States>0?1:0)+(advice?.Attempted==true?1:0);
         bool Try(int step, string name, int limit, StateGrid grid, int weight, bool precision = false)
         {
             token.ThrowIfCancellationRequested();
             stage = name;
-            monitor.SetStage(step, name, used);
+            monitor.SetStage(step+AddedSteps(), name, used);
             run = CreateRun();
             SearchSetup.Apply(run, precision ? SearchPreset.Precision : SearchPreset.Standard);
             if (policy.FloatOnly) run.UseFloat32 = true;
@@ -304,6 +308,7 @@ public partial class Search
                 run.AlsoReplays = other.ReachesGoal(run.Candidates[0].Inputs);
             }
             run.passes = log;
+            run.Attach(advice);
             run.AutoLog = run.FormatPasses(TextCatalog.English);
             run.Strat = run.FormatAutoResult(TextCatalog.English, run.Strat);
             return run;
@@ -318,6 +323,12 @@ public partial class Search
             {
                 if (Try(2, "Grid 3/4", policy.Compact, new(3, 4), 2)) return Finish();
                 if (Try(3, "Grid 4/3", policy.Swap, new(4, 3), 2)) return Finish();
+                if(policy.Guide!=Guidance.Off && Recommend(run,start,goal,map,speed,tick,policy,monitor,ref used,log,out advice) is {} guided)
+                {
+                    guided.SearchElapsed=watch.Elapsed;
+                    guided.TimeTaken=watch.Elapsed.ToString(@"dd\:hh\:mm\:ss\.ff");
+                    return guided;
+                }
             }
             if (policy.FloatFallback || policy.FloatOnly)
             {
@@ -338,7 +349,7 @@ public partial class Search
                 if (planner.Prepare(initial))
                 {
                     stage = "Sections";
-                    monitor.SetStage(7, stage, used);
+                    monitor.SetStage(7+AddedSteps(), stage, used);
                     Player.AllowNudge = false;
                     var inputs = planner.Solve(initial);
                     int n = planner.Visited;
@@ -378,7 +389,7 @@ public partial class Search
                 var normal=log.Last(v=>v.Stage is "Standard" or "Standard+");
                 bool capped=log.Any(v=>v.Stage.StartsWith("Fine ",StringComparison.Ordinal) && v.Status=="Pass.Limit");
                 bool taps=policy.SetupNudge && policy.FloatFallback && (policy.Rescue is RescueMode.Full or RescueMode.Late);
-                monitor.SetStage(8,"Recovery",used);
+                monitor.SetStage(8+AddedSteps(),"Recovery",used);
                 var recovery=new Rescue(map,goal,run.GoalDistance,monitor,policy.Total-used);
                 PhysicsMode mode=policy.FloatOnly ? PhysicsMode.Float32 : PhysicsMode.Double;
                 var origin=new PlayerNode(start.X,start.Y,speed,physics:mode).State;

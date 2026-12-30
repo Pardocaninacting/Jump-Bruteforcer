@@ -54,6 +54,8 @@ For a narrow jump in a Float32 game, import the map, keep its start and warp, se
 
 Use **Waypoint** in Auto to require a visit to a floor or area. Click a floor to select its span or drag a box. Set an XA, require a landing with **Stand**, or require an available double jump on entry. The route must reach both the waypoint and the final goal in one continuous replay.
 
+**Waypoint advice** can suggest a platform and XA when coarse retries stall. The samples show which approaches worked locally. They do not prove that every route must go through that platform. **Try suggestions automatically** spends up to 20M unused coarse states testing a suggestion. A manual waypoint takes precedence.
+
 **Auto** → **Options** lets you lock the numeric precision, allow setup nudges in games with d-trick, edit pass limits and choose what happens after solving. **Reset** restores the Auto defaults. The five editable limits add up to 97M states by default. Each attempt starts from the original position. Step numbers match the settings even when Auto skips a step.
 
 | Step | When it runs | What changes |

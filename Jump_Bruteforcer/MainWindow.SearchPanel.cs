@@ -24,6 +24,7 @@ public partial class MainWindow
 
     private void ApplyPreset(SearchPreset preset, bool automatic = false)
     {
+        if(!automatic)PresentAdvice(null);
         if(!automatic&&(waypoint!=null||pickingVia))SetVia(null);
         autoMode = automatic;
         updatingPreset = true;
@@ -97,7 +98,7 @@ public partial class MainWindow
 
     private void ResetOptions_Click(object sender, RoutedEventArgs e)
     {
-        if (autoMode) { SetAutoPolicy(new()); return; }
+        if (autoMode) { SetAutoPolicy(new(Guide:Guidance.Suggest)); return; }
         if (TuningTab.IsChecked == true)
         {
             search.Tuning = SearchTuning.Default;

@@ -138,6 +138,19 @@
                         </Grid>
                     </Grid>
                 </Border>
+                <Border x:Name="AdviceBar" Grid.Row="1" Style="{StaticResource Section}" Padding="14,8" Visibility="Collapsed">
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Margin="0,0,18,0" VerticalAlignment="Center">
+                            <TextBlock Foreground="#88D9FF" FontWeight="SemiBold" x:Name="AdviceArea"/>
+                            <TextBlock Foreground="{StaticResource Muted}" FontSize="12" Margin="0,3,0,0" x:Name="AdviceEvidence"/>
+                        </StackPanel>
+                        <TextBlock x:Name="AdviceStatus" Margin="0,4,14,4" VerticalAlignment="Center"/>
+                        <Button x:Name="AdviceFrame" Foreground="#88D9FF" Click="AdviceFrameClick" Padding="9,5" Margin="0,3,8,3" ToolTip="{ui:Tr Via.HitTip}"/>
+                        <Button x:Name="AdvicePin" Content="{ui:Tr Suggest.Pin}" Padding="9,5" Margin="0,3,8,3" Click="AdvicePinClick" ToolTip="{ui:Tr Suggest.PinHint}"/>
+                        <Button x:Name="HideAdvice" Content="×" Width="30" Padding="0,4" FontSize="16" ToolTip="{ui:Tr Suggest.Hide}" Margin="0,3"
+                            AutomationProperties.Name="{ui:Tr Suggest.Hide}" Click="AdviceHideClick"/>
+                    </WrapPanel>
+                </Border>
                 <Border x:Name="ViaBar" Grid.Row="1" Style="{StaticResource Section}" Padding="14,6" Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock x:Name="ViaHint" Text="{ui:Tr Via.Prompt}" Margin="0,6" TextWrapping="Wrap" Foreground="#88D9FF"/>
@@ -412,6 +425,15 @@
                                         </ComboBox>
                                         <CheckBox x:Name="AutoNudge" ui:GuidePanel.Topic="cost" Content="{ui:Tr Auto.Nudge}" ToolTipService.ShowOnDisabled="True"/>
                                         <TextBlock x:Name="AutoPhysicsNote" Style="{StaticResource DetailNote}"/>
+                                        <DockPanel Margin="0,11,0,0">
+                                            <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0" Text="{ui:Tr Suggest.Label}"/>
+                                            <ComboBox x:Name="AdviceMode" AutomationProperties.Name="{ui:Tr Suggest.Label}">
+                                                <ComboBoxItem Content="{ui:Tr Suggest.Off}"/>
+                                                <ComboBoxItem Content="{ui:Tr Suggest.Only}"/>
+                                                <ComboBoxItem Content="{ui:Tr Suggest.Use}"/>
+                                            </ComboBox>
+                                        </DockPanel>
+                                        <TextBlock x:Name="AdviceNote" Style="{StaticResource DetailNote}"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
                                             <TextBlock Text="{ui:Tr Auto.After}" Style="{StaticResource Heading}"/>
                                             <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="refine" ToolTip="{ui:Tr Auto.AfterHelp}" AutomationProperties.Name="{ui:Tr Auto.AfterExplain}"/>
