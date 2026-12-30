@@ -47,14 +47,14 @@ public partial class MainWindow
         if (Keyboard.Modifiers != ModifierKeys.None) return false;
         if (Guide.IsVisible && e.Key == Key.Escape)
         {
-            if (NudgeCost.IsDropDownOpen || Slots.IsDropDownOpen || AutoFloat.IsDropDownOpen ||
+            if (LanguagePicker.IsDropDownOpen || NudgeCost.IsDropDownOpen || Slots.IsDropDownOpen || AutoFloat.IsDropDownOpen ||
                 AutoRefine.IsDropDownOpen || RoutePicker.IsDropDownOpen || ApplePicker.IsDropDownOpen) return false;
             CloseGuide();
             return true;
         }
         if (e.Key != Key.F1) return false;
         if (e.IsRepeat) return true;
-        if (Guide.IsKeyboardFocusWithin) CloseGuide();
+        if (Guide.IsVisible && Guide.IsKeyboardFocusWithin) CloseGuide();
         else
         {
             var focused = e.OriginalSource is DependencyObject source && source != this

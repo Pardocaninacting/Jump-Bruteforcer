@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -37,9 +38,7 @@ public partial class MainWindow
         bool tuning = sender == TuningTab;
         SettingsScroll.Visibility = tuning ? Visibility.Collapsed : Visibility.Visible;
         TuningScroll.Visibility = tuning ? Visibility.Visible : Visibility.Collapsed;
-        ResetOptions.Content = tuning ? "Defaults" : "Reset";
-        ResetOptions.ToolTip = tuning ? "Restore numeric defaults for all strategies. Keep the current options."
-                                      : "Restore the Standard preset. Keep the route.";
+        RefreshResetButton(tuning);
     }
 
     private void ChoosePasses(object sender, RoutedEventArgs e)
@@ -66,16 +65,12 @@ public partial class MainWindow
             SinglePass.IsChecked = !retry;
             PrecisionPass.IsChecked = s.RetryPrecision;
             MultiPass.IsChecked = multi;
-            MultiPass.ToolTip = MultiRetry.ToolTip;
             PassChoices.IsEnabled = GridFields.IsEnabled = BudgetFields.IsEnabled = !s.UseLayeredBfs;
             FirstBudgetPanel.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
             SlotPanel.Visibility = AutomaticGrid.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
             AutomaticGrid.IsChecked = automatic;
             RetryYScale.IsEnabled = RetryVScale.IsEnabled = retry && !automatic;
             RetryWeight.IsEnabled = retry;
-            RetryYScale.ToolTip = RetryVScale.ToolTip = !retry ? "Select Fine retry or Multi-state to edit the retry grid."
-                : automatic ? "Turn off Auto retry grid to set the scales." : "Larger scales retain finer differences.";
-            FirstWeight.ToolTip = RetryWeight.ToolTip = "Higher weights favor moving toward the goal. The route may be longer.";
             TotalLimit.Text = SearchSetup.EditCount(s.StateLimit ?? 0);
             PassLimit.Text = SearchSetup.EditCount(s.FirstLimit);
             FirstYScale.Text = t.Primary.Y.ToString();
@@ -86,14 +81,26 @@ public partial class MainWindow
             RetryWeight.Text = retry ? (multi ? t.MultiWeight : t.PrecisionWeight).ToString() : "—";
             Slots.SelectedIndex = t.Slots == 4 ? 2 : t.Slots == 2 ? 1 : 0;
             RouteCount.Text = t.Routes.ToString();
-            BudgetHint.Text = s.UseLayeredBfs ? "Turn off Minimize frames to tune A* passes." :
-                !retry ? "0 means unlimited. Enter a count, 500k or 1.5M." :
-                multi ? "Both passes share the total. Enter a count, 500k or 1.5M." :
-                "Set the first limit to 0 to retry only on exhaustion.";
-            CandidateHint.Text = multi ? "Collecting routes turns off multi-state retry." :
-                "Choose 2–64 routes. Each extra search takes time.";
+            RefreshParameterHints();
         }
         finally { syncingParameters = false; }
+    }
+
+    private void RefreshParameterHints()
+    {
+        var s = search;
+        bool multi = s.RetryMultiState, retry = multi || s.RetryPrecision;
+        bool automatic = multi && s.Tuning.Multi == null;
+        MultiPass.ToolTip = MultiRetry.ToolTip;
+        RetryYScale.ToolTip = RetryVScale.ToolTip = !retry ? T("Params.EnableRetry")
+            : automatic ? T("Params.UncheckGrid") : T("Params.ScaleNote");
+        FirstWeight.ToolTip = RetryWeight.ToolTip = T("Params.WeightNote");
+        BudgetHint.Text = s.UseLayeredBfs ? T("Params.NoLayered") :
+            !retry ? T("Params.Unlimited") :
+            multi ? T("Params.Shared") :
+            T("Params.Wait");
+        CandidateHint.Text = multi ? T("Params.CollectNote") :
+            T("Params.RoutesNote");
     }
 
     private void MarkError(TextBox? field, string? message = null)
@@ -122,27 +129,27 @@ public partial class MainWindow
         {
             if (SearchSetup.TryNumber(field.Text, count, out int n) && n >= low && n <= high) return n;
             if (invalidParameter == null)
-                MarkError(field, $"{label} must be a whole number from {low:N0} to {high:N0}.");
+                MarkError(field, T("Error.Whole", label, low, high));
             return low;
         }
 
         if (!search.UseLayeredBfs)
         {
             bool multi = search.RetryMultiState, retry = multi || search.RetryPrecision;
-            int total = Read(TotalLimit, multi ? 2 : retry ? 1 : 0, int.MaxValue, "Total states", true);
+            int total = Read(TotalLimit, multi ? 2 : retry ? 1 : 0, int.MaxValue, T("Params.Total"), true);
             t = t with
             {
-                Primary = new(Read(FirstYScale, 1, 1000, "Y scale"), Read(FirstVScale, 1, 1000, "VY scale")),
-                Weight = Read(FirstWeight, 1, 100, "Weight")
+                Primary = new(Read(FirstYScale, 1, 1000, T("Params.Y")), Read(FirstVScale, 1, 1000, T("Params.VY"))),
+                Weight = Read(FirstWeight, 1, 100, T("Params.Weight"))
             };
             if (retry)
             {
-                int first = Read(PassLimit, multi ? 1 : 0, int.MaxValue, "First pass", true);
+                int first = Read(PassLimit, multi ? 1 : 0, int.MaxValue, T("Params.Initial"), true);
                 if (invalidParameter == null && first >= total)
-                    MarkError(PassLimit, "First pass limit must be smaller than total states.");
-                int weight = Read(RetryWeight, 1, 100, "Retry weight");
+                    MarkError(PassLimit, T("Error.First"));
+                int weight = Read(RetryWeight, 1, 100, T("Params.WeightRetry"));
                 StateGrid grid = multi && AutomaticGrid.IsChecked == true ? default :
-                    new(Read(RetryYScale, 1, 1000, "Retry Y scale"), Read(RetryVScale, 1, 1000, "Retry VY scale"));
+                    new(Read(RetryYScale, 1, 1000, T("Params.RetryY")), Read(RetryVScale, 1, 1000, T("Params.RetryVY")));
                 t = multi ? t with
                 {
                     MultiLimit = total, MultiFirst = first, MultiWeight = weight,
@@ -152,7 +159,7 @@ public partial class MainWindow
             }
             else t = t with { SingleLimit = total };
         }
-        if (search.CollectEqualSolutions) t = t with { Routes = Read(RouteCount, 2, 64, "Route count") };
+        if (search.CollectEqualSolutions) t = t with { Routes = Read(RouteCount, 2, 64, T("Params.Routes")) };
         if (invalidParameter != null) return;
         editingParameters = true;
         try { search.Tuning = t; }

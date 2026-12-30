@@ -64,7 +64,7 @@ public partial class Search
         // Consume the already simplified candidate before recording its macro,
         // points, apple timings and trace, so all outputs have a single source.
         var timer = Stopwatch.GetTimestamp();
-        Monitor?.Begin("Refining inputs", visited);
+        Monitor?.Begin("Progress.Refine", visited);
         OriginalActions = InputSimplifier.Measure(lastInputs).Actions;
         var root = Root();
         var other = UseFloat32 ? PhysicsMode.Double : PhysicsMode.Float32;
@@ -85,7 +85,7 @@ public partial class Search
         if (!shortenAuto || OriginalFrames <= LaunchFrames + 1) return;
 
         timer = Stopwatch.GetTimestamp();
-        Monitor?.Begin("Shortening route", visited);
+        Monitor?.Begin("Progress.Shorten", visited);
         var shortener = new RouteShortener(lastInputs, root.State, otherRoot, CollisionMap, goal,
             Physics, LaunchFrames, Monitor?.Cancellation ?? default);
         var shorter = shortener.Run();
@@ -104,7 +104,7 @@ public partial class Search
         if (!adaptiveAuto || BeforeAdaptiveFrames <= LaunchFrames + 1) return;
 
         timer = Stopwatch.GetTimestamp();
-        Monitor?.Begin("Optimizing local inputs", visited);
+        Monitor?.Begin("Progress.Adaptive", visited);
         var extra = RouteShortener.Repeat(lastInputs, root.State, otherRoot, CollisionMap, goal,
             Physics, LaunchFrames, priorVisits + visited, Monitor?.Cancellation ?? default);
         AdaptiveSteps = extra.Steps;
@@ -116,7 +116,7 @@ public partial class Search
     private void CheckLongDetours(PlayerNode root, State otherRoot, int visited)
     {
         var timer = Stopwatch.GetTimestamp();
-        Monitor?.Begin("Checking long detours", visited);
+        Monitor?.Begin("Progress.Detours", visited);
         BeforeReplanFrames = lastInputs.Count;
         BeforeReplanActions = InputSimplifier.Measure(lastInputs).Actions;
         if (lastInputs.Count > 80)
@@ -147,11 +147,93 @@ public partial class Search
         ReplanElapsed = Stopwatch.GetElapsedTime(timer);
     }
 
+    private readonly record struct PassRecord(string Stage, int States, string Status);
+    private IReadOnlyList<PassRecord> passes = [];
+
+    internal static string StageName(TextCatalog text, string stage) => stage switch
+    {
+        "Standard" => text["Preset.Standard"],
+        "Grid 3/4" => text["Pass.Grid34"],
+        "Grid 4/3" => text["Pass.Grid43"],
+        "Precision" => text["Preset.Precision"],
+        "Weight 3" => text["Pass.Weight"],
+        "Fine Float32" => text["Pass.FineFloat"],
+        "Fine Double" => text["Auto.FineDouble"],
+        "Standard+" => text["Pass.Restart"],
+        "Sections" => text["Pass.Sections"],
+        _ => stage
+    };
+
+    private string FormatPasses(TextCatalog text) => string.Join("\n", passes.Select(p =>
+        $"{StageName(text, p.Stage),-12} {p.States,10:N0}  {text[p.Status]}"));
+
+    // Diagnostics and benchmarks keep their stable English trace.
+    // The view formats the same pass records without rerunning anything.
+    internal string FormatAutoResult(TextCatalog text, string strategy)
+    {
+        if (Candidates.Count == 0)
+        {
+            string reason = AutoVisited == 0 ? "Report.Blocked" :
+                AutoIncomplete ? "Report.Incomplete" : "Report.NotFound";
+            return text[reason] + "\n\n" + FormatPasses(text);
+        }
+        string details = "";
+        string summary = text.Format("Report.Mode", StageName(text, AutoStage), Physics) +
+            (AlsoReplays ? text["Report.Verified"] : text.Format("Report.Only", Physics));
+        if (refineAuto)
+        {
+            var route = Candidates[0];
+            summary += text.Format("Report.Actions", OriginalActions, route.Effort.Actions);
+            if (shortenAuto)
+            {
+                int saved = OriginalFrames - route.Frames;
+                summary += text.Format(saved == 1 ? "Report.SavedOne" : "Report.Saved", saved);
+            }
+            details += text.Format("Report.Refine", RefineElapsed.TotalMilliseconds);
+            if (shortenAuto)
+                details += text.Format("Report.Shorten", ShortenElapsed.TotalMilliseconds);
+            if (AdaptivePasses > 0)
+            {
+                int fewer = BeforeAdaptiveActions - route.Effort.Actions;
+                int faster = BeforeAdaptiveFrames - route.Frames;
+                var gains = new List<string>(2);
+                if (fewer > 0) gains.Add(text.Format(fewer == 1 ? "Report.LessOne" : "Report.Less", fewer));
+                if (faster > 0) gains.Add(text.Format("Report.Faster", faster));
+                details += text.Format("Report.Adaptive", AdaptiveElapsed.TotalMilliseconds) +
+                    (gains.Count == 0 ? text["Report.Unchanged"] : string.Join(" · ", gains));
+            }
+            if (replanLimit > 0)
+            {
+                int saved = BeforeReplanFrames - BeforeAdaptiveFrames;
+                details += text.Format("Report.Replan", ReplanStates, ReplanElapsed.TotalMilliseconds);
+                details += saved > 0
+                    ? text.Format("Report.Detour", BeforeReplanFrames, BeforeAdaptiveFrames) +
+                      text.Format("Report.From", ReplanStart)
+                    : FoldsTried == 0 && SkippedTurns == 0 ? text["Report.NoDetour"] : text["Report.NoShorter"];
+                if (SkippedTurns > 0)
+                {
+                    var reasons = new List<string>();
+                    if (SkippedForTime > 0) reasons.Add(text.Format("Report.Timing", SkippedForTime));
+                    if (SkippedForTurn > 0) reasons.Add(text.Format("Report.Platform", SkippedForTurn));
+                    if (SkippedForPhase > 0) reasons.Add(text.Format("Report.XA", SkippedForPhase));
+                    if (SkippedForFlight > 0) reasons.Add(text.Format("Report.Flight", SkippedForFlight));
+                    if (SkippedForLanding > 0) reasons.Add(text.Format("Report.Landing", SkippedForLanding));
+                    if (SkippedForDescent > 0) reasons.Add(text.Format("Report.Descent", SkippedForDescent));
+                    if (SkippedForAscent > 0) reasons.Add(text.Format("Report.Ascent", SkippedForAscent));
+                    details += text["Report.Skipped"] + string.Join(" · ", reasons);
+                }
+            }
+        }
+        return strategy.Insert(strategy.IndexOf('\n') + 1, summary + "\n")
+            + text["Report.Log"] + FormatPasses(text)
+            + (details.Length > 0 ? text["Report.Edits"] + details : "");
+    }
+
     internal static Search RunAuto((int X, double Y) start, (int X, int Y) goal,
         CollisionMap map, double speed, int tick, AutoPolicy policy, SearchMonitor monitor)
     {
         var watch = Stopwatch.StartNew();
-        List<string> log = new();
+        List<PassRecord> log = new();
         int used = 0;
         bool previousNudge = Player.AllowNudge, incomplete = false;
         var token = monitor.Cancellation;
@@ -170,7 +252,7 @@ public partial class Search
         {
             token.ThrowIfCancellationRequested();
             stage = name;
-            monitor.SetStage($"{step:00} · {name}", used);
+            monitor.SetStage(step, name, used);
             run = CreateRun();
             SearchSetup.Apply(run, precision ? SearchPreset.Precision : SearchPreset.Standard);
             if (policy.FloatOnly) run.UseFloat32 = true;
@@ -185,8 +267,8 @@ public partial class Search
             token.ThrowIfCancellationRequested();
             used += result.Visited;
             incomplete |= run.BudgetReached;
-            string status = result.Success ? "solved" : run.BudgetReached ? "limit" : result.Visited == 0 ? "unreachable" : "exhausted";
-            log.Add($"{stage,-12} {result.Visited,10:N0}  {status}");
+            string status = result.Success ? "Pass.Solved" : run.BudgetReached ? "Pass.Limit" : result.Visited == 0 ? "Pass.Unreachable" : "Pass.Exhausted";
+            log.Add(new(stage, result.Visited, status));
             return result.Success;
         }
 
@@ -196,7 +278,6 @@ public partial class Search
             run.AutoPassCount = log.Count;
             run.AutoVisited = used;
             run.AutoIncomplete = incomplete && run.Candidates.Count == 0;
-            run.AutoLog = string.Join("\n", log);
             run.NodesVisited = used.ToString();
             run.SearchElapsed = watch.Elapsed;
             run.TimeTaken = watch.Elapsed.ToString(@"dd\:hh\:mm\:ss\.ff");
@@ -207,63 +288,10 @@ public partial class Search
                     StartingVSpeed = speed, AppleStart = tick, Monitor = monitor, UseFloat32 = !run.UseFloat32
                 };
                 run.AlsoReplays = other.ReachesGoal(run.Candidates[0].Inputs);
-                string details = "";
-                string summary = $"Auto · {stage} · {run.Physics}\n" +
-                    (run.AlsoReplays ? "Verified in Double and Float32" : $"Verified in {run.Physics} only");
-                if (run.refineAuto)
-                {
-                    var route = run.Candidates[0];
-                    summary += $"\nActions {run.OriginalActions} → {route.Effort.Actions}";
-                    if (run.shortenAuto)
-                    {
-                        int saved = run.OriginalFrames - route.Frames;
-                        summary += $"\nSaved {saved} {(saved == 1 ? "frame" : "frames")}";
-                    }
-                    details += $"\nRefine {run.RefineElapsed.TotalMilliseconds:0.0} ms";
-                    if (run.shortenAuto)
-                        details += $"  ·  Shorten {run.ShortenElapsed.TotalMilliseconds:0.0} ms";
-                    if (run.AdaptivePasses > 0)
-                    {
-                        int fewer = run.BeforeAdaptiveActions - route.Effort.Actions;
-                        int faster = run.BeforeAdaptiveFrames - route.Frames;
-                        var gains = new List<string>(2);
-                        if (fewer > 0) gains.Add($"{fewer} fewer " + (fewer == 1 ? "action" : "actions"));
-                        if (faster > 0) gains.Add($"{faster}f saved");
-                        details += $"\nAdaptive · {run.AdaptiveElapsed.TotalMilliseconds:0.0} ms  ·  " +
-                            (gains.Count == 0 ? "No change" : string.Join(" · ", gains));
-                    }
-                    if (run.replanLimit > 0)
-                    {
-                        int saved = run.BeforeReplanFrames - run.BeforeAdaptiveFrames;
-                        details += $"\nReplan {run.ReplanStates:N0} states  ·  {run.ReplanElapsed.TotalMilliseconds:0.0} ms";
-                        details += saved > 0
-                            ? $"\nDetour {run.BeforeReplanFrames} → {run.BeforeAdaptiveFrames} frames" +
-                              $"  ·  from F{run.ReplanStart:D3}"
-                            : run.FoldsTried == 0 && run.SkippedTurns == 0 ? "\nNo long detour selected" : "\nNo shorter detour found";
-                        if (run.SkippedTurns > 0)
-                        {
-                            var reasons = new List<string>();
-                            if (run.SkippedForTime > 0) reasons.Add($"timing {run.SkippedForTime}");
-                            if (run.SkippedForTurn > 0) reasons.Add($"platforms {run.SkippedForTurn}");
-                            if (run.SkippedForPhase > 0) reasons.Add($"XA {run.SkippedForPhase}");
-                            if (run.SkippedForFlight > 0) reasons.Add($"flight {run.SkippedForFlight}");
-                            if (run.SkippedForLanding > 0) reasons.Add($"landing {run.SkippedForLanding}");
-                            if (run.SkippedForDescent > 0) reasons.Add($"descent {run.SkippedForDescent}");
-                            if (run.SkippedForAscent > 0) reasons.Add($"ascent {run.SkippedForAscent}");
-                            details += "\nSkipped · " + string.Join(" · ", reasons);
-                        }
-                    }
-                }
-                run.Strat = run.Strat.Insert(run.Strat.IndexOf('\n') + 1, summary + "\n")
-                    + "\n\nAuto search · states\n" + run.AutoLog
-                    + (details.Length > 0 ? "\n\nRoute refinement" + details : "");
             }
-            else
-            {
-                string reason = used == 0 ? "No path in the distance map. Check the endpoints and physics."
-                    : incomplete ? "Search incomplete · see pass log" : "No route found in the tested grids.";
-                run.Strat = reason + "\n\n" + run.AutoLog;
-            }
+            run.passes = log;
+            run.AutoLog = run.FormatPasses(TextCatalog.English);
+            run.Strat = run.FormatAutoResult(TextCatalog.English, run.Strat);
             return run;
         }
 
@@ -296,7 +324,7 @@ public partial class Search
                 if (planner.Prepare(initial))
                 {
                     stage = "Sections";
-                    monitor.SetStage($"07 · {stage}", used);
+                    monitor.SetStage(7, stage, used);
                     Player.AllowNudge = false;
                     var inputs = planner.Solve(initial);
                     int n = planner.Visited;
@@ -327,7 +355,7 @@ public partial class Search
                     }
                     used += n;
                     incomplete |= !solved;
-                    log.Add($"{stage,-12} {n,10:N0}  {(solved ? "solved" : "incomplete")}");
+                    log.Add(new(stage, n, solved ? "Pass.Solved" : "Pass.Incomplete"));
                 }
             }
             return Finish();

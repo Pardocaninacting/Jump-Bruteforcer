@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Jump_Bruteforcer.Precision;
 using System.Diagnostics;
 using System.Windows;
@@ -43,7 +44,13 @@ public partial class FrameInspector : Window
             if (FrameEditor.IsVisible && !FrameEditor.IsMouseOver) CloseEditor();
         };
         Deactivated += (_, _) => Stop();
-        Closed += (_, _) => { Stop(); RestoreViews(); };
+        UiText.Instance.Changed += RefreshLanguage;
+        Closed += (_, _) =>
+        {
+            UiText.Instance.Changed -= RefreshLanguage;
+            Stop();
+            RestoreViews();
+        };
         Compare.Visibility = Picker.Visibility = routes.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         Picker.ItemsSource = routes;
         Picker.SelectedIndex = index;
@@ -57,24 +64,7 @@ public partial class FrameInspector : Window
         bool precise = track.Alignment != null;
         Fit.Visibility = Layers.Visibility = precise ? Visibility.Collapsed : Visibility.Visible;
         Notation.Visibility = precise ? Visibility.Visible : Visibility.Collapsed;
-        Notation.Text = string.IsNullOrEmpty(track.Label) ? "At rest" : track.Label;
-        Notation.ToolTip = Notation.Text;
-        Format.Text = track.Physics == PhysicsMode.Float32 ? "Y · float32" : "Y · double";
-        GoalLabel.Text = precise ? "Target Y  " + AlignmentSolver.FormatY(track.Points[^1].Y) : "End";
-        if (track.Alignment is { } alignment)
-            Summary.Text = alignment.Jumps.Count == 1 ? "1 jump" : $"{alignment.Jumps.Count} jumps";
-        else
-            Summary.Text = tracks.Length > 1 ? $"{tracks.Length} routes" : track.Label;
-        Keys.Children.Clear();
-        foreach (var key in track.Lanes)
-        {
-            Keys.Children.Add(new TextBlock
-            {
-                Text = FrameTape.Symbol(key), ToolTip = SearchOutput.GetInputName(key),
-                TextAlignment = TextAlignment.Center, FontSize = 17, FontWeight = FontWeights.Bold,
-                Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(3, 0, 3, 0)
-            });
-        }
+        RefreshTrackText();
         Plot.SetTrack(track);
         Loupe.SetTrack(track);
         Tape.Track = track;
@@ -86,6 +76,43 @@ public partial class FrameInspector : Window
         Refresh();
     }
 
+    private void RefreshLanguage()
+    {
+        RefreshTrackText();
+        Compare.Content = savedViews == null ? T("Frame.Compare") : T("Frame.StopCompare");
+        Fit.Content = fullMap ? T("Frame.Fit") : T("Frame.Full");
+        ActionLabel.Text = clock.IsEnabled ? T("Frame.Pause") : T("Frame.Play");
+        if (savedViews != null) SetOffsets();
+        else Refresh();
+        Plot.InvalidateVisual();
+        Loupe.InvalidateVisual();
+        Tape.InvalidateVisual();
+    }
+
+    private void RefreshTrackText()
+    {
+        bool precise = track.Alignment != null;
+        if (precise && Owner is Window owner) FileLabel.Text = owner.Title;
+        Notation.Text = string.IsNullOrEmpty(track.Label) ? T("Frame.Rest") : track.Label;
+        Notation.ToolTip = Notation.Text;
+        Format.Text = track.Physics == PhysicsMode.Float32 ? T("Frame.Float") : T("Frame.Double");
+        GoalLabel.Text = precise ? T("Frame.Target") + AlignmentSolver.FormatY(track.Points[^1].Y) : T("Frame.End");
+        if (track.Alignment is { } alignment)
+            Summary.Text = alignment.Jumps.Count == 1 ? T("Frame.One") : T("Frame.Jumps", alignment.Jumps.Count);
+        else
+            Summary.Text = tracks.Length > 1 ? T("Frame.Routes", tracks.Length) : track.Label;
+        Keys.Children.Clear();
+        foreach (var key in track.Lanes)
+        {
+            Keys.Children.Add(new TextBlock
+            {
+                Text = FrameTape.Symbol(key), ToolTip = SearchOutput.GetInputName(key, Current),
+                TextAlignment = TextAlignment.Center, FontSize = 17, FontWeight = FontWeights.Bold,
+                Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(3, 0, 3, 0)
+            });
+        }
+    }
+
     private void ToggleCompare(object sender, RoutedEventArgs e)
     {
         Stop();
@@ -93,14 +120,14 @@ public partial class FrameInspector : Window
         {
             savedViews = tracks.Select(t => (t.Frame, t.Filter)).ToArray();
             CompareBar.Visibility = Visibility.Visible;
-            Compare.Content = "End compare";
+            Compare.Content = T("Frame.StopCompare");
             PopulateReferences();
         }
         else
         {
             RestoreViews();
             CompareBar.Visibility = Visibility.Collapsed;
-            Compare.Content = "Compare";
+            Compare.Content = T("Frame.Compare");
             comparison = null;
             Filter.SelectedIndex = (int)track.Filter;
             UpdateComparison();
@@ -139,7 +166,7 @@ public partial class FrameInspector : Window
         offsets = RouteComparison.Offsets(track, reference);
         SyncPicker.SelectionChanged -= SyncChanged;
         SyncPicker.ItemsSource = Enumerable.Range(0, offsets.Length)
-            .Select(i => i == 0 ? "Same frame" : $"Jump {i}").ToArray();
+            .Select(i => i == 0 ? T("Frame.SyncTime") : T("Frame.SyncJump", i)).ToArray();
         SyncPicker.SelectedIndex = selected > 0 && selected < offsets.Length ? selected : 0;
         SyncPicker.SelectionChanged += SyncChanged;
         UpdateComparison();
@@ -158,8 +185,8 @@ public partial class FrameInspector : Window
             comparison = new RouteComparison(track, reference, offsets[SyncPicker.SelectedIndex]);
             KeyDiff.IsEnabled = comparison.FirstInput.HasValue;
             PointDiff.IsEnabled = comparison.FirstPosition.HasValue;
-            KeyDiff.Content = comparison.FirstInput is int k ? $"Keys F{k:D3}" : "Keys —";
-            PointDiff.Content = comparison.FirstPosition is int p ? $"XY F{p:D3}" : "XY —";
+            KeyDiff.Content = comparison.FirstInput is int k ? T("Frame.KeysAt", k) : T("Frame.KeysNone");
+            PointDiff.Content = comparison.FirstPosition is int p ? T("Frame.XYAt", p) : T("Frame.XYNone");
         }
         Plot.SetTrack(track, comparison);
         Loupe.SetTrack(track, comparison);
@@ -188,7 +215,7 @@ public partial class FrameInspector : Window
         if (track.AppleTick is byte tick)
         {
             AppleReadout.Visibility = Visibility.Visible;
-            AppleReadout.Text = $"Apple {AppleClock.Label(tick)}";
+            AppleReadout.Text = T("Frame.Apple", UiText.Tick(tick, Current));
             Plot.MapImage = Loupe.MapImage = AppleClock.IsB(tick) ? mapB ?? mapA : mapA;
         }
         if (comparison != null)
@@ -200,7 +227,7 @@ public partial class FrameInspector : Window
                 string symbols = string.Concat(reference.Lanes.Where(l => (reference.Keys(other) & l) != 0).Select(FrameTape.Symbol));
                 ReferenceInfo.Text = $"F{other:D3}   X {pos.X}  XA {reference.XAlign(other)}  Y {CoordinateText.Exact(pos.Y)}   {(symbols.Length == 0 ? "—" : symbols)}";
             }
-            else ReferenceInfo.Text = f + comparison.Offset < 0 ? "Before reference start" : "Reference ended";
+            else ReferenceInfo.Text = f + comparison.Offset < 0 ? T("Frame.Before") : T("Frame.After");
         }
         var keys = track.Keys(f);
         var point = track.Points[f];
@@ -212,11 +239,11 @@ public partial class FrameInspector : Window
         Forward.IsEnabled = f < track.Count;
         Matches.Text = $"{track.EventsReached}/{track.Events.Length}";
         Digits.Frame = f;
-        EventText.Text = f == 0 ? "Initial state" : SearchOutput.GetInputName(keys);
+        EventText.Text = f == 0 ? T("Frame.Initial") : SearchOutput.GetInputName(keys, Current);
         XValue.Text = "X " + point.X;
         int xa = track.XAlign(f);
         XAValue.Text = $"XA {xa}";
-        XAValue.ToolTip = "Horizontal alignment (X mod 3)";
+        XAValue.ToolTip = T("Frame.XATip");
         if (f > 0 && track.XAlign(f - 1) != xa)
         {
             string change = $"XA {track.XAlign(f - 1)} → {xa}";
@@ -229,12 +256,12 @@ public partial class FrameInspector : Window
             YValue.Text = "Y " + AlignmentSolver.FormatY(state.Y);
             YValue.ToolTip = YValue.Text;
             var jump = result.Jumps.FirstOrDefault(j => j.End >= f);
-            Horizontal.Text = f == 0 || jump == null ? "At rest" : $"#{jump.Number} · {jump.Kind}";
+            Horizontal.Text = f == 0 || jump == null ? T("Frame.Rest") : $"#{jump.Number} · {jump.DisplayKind}";
             Vertical.Text = $"VY {state.Speed:+0.######;-0.######;0} px/f";
             Vertical.ToolTip = state.Speed.ToString("R");
             if (point.Y == track.Points[^1].Y)
-                EventText.Text = state.AtRest ? "Target · at rest" : "Target · still moving";
-            else if (state.AtRest) EventText.Text = "At rest";
+                EventText.Text = state.AtRest ? T("Frame.AtTarget") : T("Frame.Moving");
+            else if (state.AtRest) EventText.Text = T("Frame.Rest");
         }
         else
         {
@@ -282,7 +309,7 @@ public partial class FrameInspector : Window
     private void ToggleFit(object sender, RoutedEventArgs e)
     {
         fullMap = !fullMap;
-        Fit.Content = fullMap ? "Fit route" : "Full map";
+        Fit.Content = fullMap ? T("Frame.Fit") : T("Frame.Full");
         UpdateDisplay();
     }
 
@@ -308,7 +335,7 @@ public partial class FrameInspector : Window
     {
         clock.Stop();
         elapsed.Reset();
-        ActionLabel.Text = "Play";
+        ActionLabel.Text = T("Frame.Play");
         PlayIcon.Data = PlayShape;
     }
 
@@ -316,7 +343,7 @@ public partial class FrameInspector : Window
     {
         if (clock.IsEnabled || track.Count == 0) { Stop(); return; }
         if (track.Frame == track.Count) Seek(0);
-        ActionLabel.Text = "Pause";
+        ActionLabel.Text = T("Frame.Pause");
         PlayIcon.Data = PauseShape;
         pending = 0;
         elapsed.Restart();

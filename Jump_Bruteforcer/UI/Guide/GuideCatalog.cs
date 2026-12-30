@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
@@ -12,7 +11,11 @@ internal sealed record GuideCatalog(string Heading, string Prompt, string Empty,
 {
     internal static readonly GuideCatalog English = Load("en");
     internal static readonly GuideCatalog Chinese = Load("zh-Hans");
-    internal static bool UseChinese { get; set; } = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+    internal static bool UseChinese
+    {
+        get => UiText.Instance.Index == 1;
+        set => UiText.Instance.Index = value ? 1 : 0;
+    }
 
     private static GuideCatalog Load(string code)
     {
@@ -25,7 +28,7 @@ internal sealed record GuideCatalog(string Heading, string Prompt, string Empty,
     // Players often write "换XA" and ".5yaBH" without the spacing used in prose.
     private static string Compact(string text) => text.Replace(" ", "");
 
-    // Index both languages so the English name printed on a control always works.
+    // Index both languages so a label works even after switching languages.
     private static readonly Dictionary<string, (string Label, string Text)> IndexById = new[] { English, Chinese }
         .SelectMany(book => book.Groups.SelectMany(g => g.Topics.Select(t =>
             (t.Id, t.Label, Text: $"{g.Name} {g.Title} {t.Label} {t.Body} {t.Example}"))))
@@ -36,7 +39,7 @@ internal sealed record GuideCatalog(string Heading, string Prompt, string Empty,
 
     internal GuideGroup[] Filter(string query)
     {
-        string[] terms = query.Split([' ', '\t', '\r', '\n', '(', ')', '·', ',', '，'], StringSplitOptions.RemoveEmptyEntries);
+        string[] terms = query.Split([' ', '\t', '\r', '\n', '(', ')', '（', '）', '·', ',', '，', '、'], StringSplitOptions.RemoveEmptyEntries);
         if (terms.Length == 0) return Groups;
         // Accept "0.5ya" even when the guide uses the community shorthand ".5ya".
         terms = Array.ConvertAll(terms, term => term.StartsWith("0.", StringComparison.Ordinal) ? term[1..] : term);

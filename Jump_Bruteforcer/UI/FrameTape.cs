@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using System.Windows;
 using System.Windows.Media;
 using static Jump_Bruteforcer.UI.FrameDrawing;
@@ -51,11 +52,11 @@ public sealed class FrameTape : ScrubSurface
         double dpi = Dpi;
         dc.Box(Background, 0, 0, ActualWidth, ActualHeight);
         dc.Box(Surface, 0, 0, Labels, ActualHeight);
-        dc.Text("FRAME", 12, row / 2, Muted, dpi);
+        dc.Text(T("Tape.Frame"), 12, row / 2, Muted, dpi);
         for (int j = 0; j < Lanes.Length; j++)
         {
             var lane = Lanes[j];
-            string caption = j < 4 ? lane.ToString() : "Nudge";
+            string caption = j < 4 ? SearchOutput.GetInputName(lane, Current) : T("Tape.Nudge");
             dc.Text(Symbol(lane) + " " + caption, 12, (1.5 + j) * row, LaneBrush(lane), dpi, size: 13);
         }
 

@@ -5,7 +5,7 @@
   "clear": "Clear search",
   "close": "Close guide",
   "index": "Topics",
-  "lang": "Guide language",
+  "lang": "Interface language",
   "groups": [
     {
       "id": "start",
@@ -31,7 +31,7 @@
         {
           "id": "help",
           "label": "Find an option",
-          "body": "Open Options with Ctrl+, and return with Esc. Focus a control and press F1, or use a section’s question mark to jump here. Search in English or Chinese. The language switch changes the guide.",
+          "body": "Open Options with Ctrl+, and return with Esc. Focus a control and press F1, or use a section’s question mark to jump here. Search in English or Chinese. Changing language here or in the main toolbar updates all windows and saves your preference.",
           "example": "Ctrl+F focuses the guide search. Esc closes the guide."
         },
         {
@@ -264,7 +264,7 @@
         {
           "id": "alternatives",
           "label": "Collect alternative routes",
-          "body": "Looks for distinct jump patterns. Select a route to update the map, notation and macro. In Parameters, set a limit from 2 to 64. Each extra run costs time and has its own budget. This turns off multi-state retry and launch alignment."
+          "body": "Looks for distinct jump patterns. Select a route to update the map, notation and macro. In Parameters, choose a target from 2 to 64. Grouping similar routes can leave fewer results. Trying other jump timings can reveal more. Each extra run costs time and has its own budget. This turns off multi-state retry and launch alignment."
         },
         {
           "id": "single",

@@ -58,7 +58,7 @@ internal sealed class PrecisionCourse(CollisionMap map, (int X, int Y) goal, Sea
         for (int i = 1; i < course.Count; i++)
         {
             if (Remaining <= 0) return null;
-            monitor.Begin($"Precision section {i}/{Sections}", Visited);
+            monitor.Begin("Progress.Part", Visited, i, Sections);
             var route = Get(i, s);
             if (route == null || route.Start != s || Apply(s, route.Moves) != route.End || !course[i].Has(route.End, map)) return null;
             all.AddRange(route.Moves); s = route.End;

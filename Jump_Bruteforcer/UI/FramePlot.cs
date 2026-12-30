@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Jump_Bruteforcer.Precision;
 using System.Windows;
 using System.Windows.Media;
@@ -234,8 +235,8 @@ public sealed class FramePlot : ScrubSurface
         int count = BitConverter.SingleToInt32Bits(high) - BitConverter.SingleToInt32Bits(low) + 1;
         double axis = h - 38;
         dc.Line(grid, 0, bottom + 27, w, bottom + 27);
-        dc.Text("Stable Y", left, bottom + 42, Ink, dpi);
-        dc.Text($"{count:N0} values", right, bottom + 42, Muted, dpi, TextAlignment.Right);
+        dc.Text(T("Plot.Stable"), left, bottom + 42, Ink, dpi);
+        dc.Text(T("Plot.Values", count), right, bottom + 42, Muted, dpi, TextAlignment.Right);
         dc.Box(Band, left, axis - 4, right - left, 8);
         for (int i = 0; i <= 40; i++) dc.Box(Muted, left + i * (right - left) / 40, axis - 4, 1, i % 5 == 0 ? 10 : 4);
         dc.Text(AlignmentSolver.FormatY(low), left, h - 13, Muted, dpi);
@@ -256,7 +257,7 @@ public sealed class FramePlot : ScrubSurface
         double mid = w / 2, y = h * .48;
         const int step = 12;
         dc.Text("ΔY", 10, 14, Muted, Dpi);
-        dc.Text($"To target {delta:+#,0;-#,0;0} ULP", w - 10, 14, delta == 0 ? Mint : Amber, Dpi, TextAlignment.Right);
+        dc.Text(T("Plot.ULP", delta), w - 10, 14, delta == 0 ? Mint : Amber, Dpi, TextAlignment.Right);
         for (int i = -(int)mid / step; i <= (int)mid / step; i++)
         {
             float other = BitConverter.Int32BitsToSingle(bits + i);
@@ -269,6 +270,6 @@ public sealed class FramePlot : ScrubSurface
         dc.Box(Amber, mid - 1, y - 16, 2, 30);
         if (Math.Abs((long)delta) * step < mid) Marker(dc, new Point(mid + delta * step, y), true);
         if (h >= 100)
-            dc.Text($"Next float  +{MathF.BitIncrement(value) - value:G8} px", mid, h - 14, Muted, Dpi, TextAlignment.Center);
+            dc.Text(T("Plot.Next", MathF.BitIncrement(value) - value), mid, h - 14, Muted, Dpi, TextAlignment.Center);
     }
 }

@@ -72,7 +72,7 @@ public partial class Search
         // experiment must not drop distinct candidates before the visit check.
         var siblings = new StateGrid(Math.Max(10, RetryGrid.Y), Math.Max(10, RetryGrid.VY));
         var startTime = Stopwatch.GetTimestamp();
-        Monitor?.Begin("A* · multi-state retry", previous);
+        Monitor?.Begin("Progress.Multi", previous);
         var token = Monitor?.Cancellation ?? default;
         var root = Root();
         bool ignoreFacing = (!CollisionMap.HasVines || CollisionMap.JtoolVines) && !PlayerNode.DisableFacingNormalization;

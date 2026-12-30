@@ -6,7 +6,7 @@
         <Image Source="{x:Static local:App.Logo}" xmlns:local="clr-namespace:Jump_Bruteforcer"
                Width="{Binding LogoSize, ElementName=Root}" Height="{Binding LogoSize, ElementName=Root}"
                RenderOptions.BitmapScalingMode="HighQuality"/>
-        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center"
+        <TextBlock x:Name="Wordmark" Margin="10,0,0,0" VerticalAlignment="Center"
                    FontFamily="Segoe UI Black" FontWeight="Black" FontStyle="Normal"
                    FontSize="{Binding FontSize, ElementName=Root}" Foreground="{Binding Foreground, ElementName=Root}"
                    RenderTransformOrigin="0,0.5">

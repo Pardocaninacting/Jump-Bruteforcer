@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Priority_Queue;
 using Jump_Bruteforcer.Precision;
 using System.Collections;
@@ -568,7 +569,7 @@ namespace Jump_Bruteforcer
             LaunchVisited = FirstPassVisited = RetryVisited = 0;
             Macro = "";
             PlayerPath = new();
-            Monitor?.Begin("Preparing map");
+            Monitor?.Begin("Progress.Prepare");
             // Keep a deterministic reference when collecting alternatives.
             PlayerNode.RerollSeed = seed;
             SearchResult result;
@@ -616,7 +617,7 @@ namespace Jump_Bruteforcer
             int misses = 0;
             for (int attempt = 1; attempt < CandidateCount * 3 && gathered.Count < CandidateCount && misses < 5; attempt++)
             {
-                Monitor?.Begin($"Alternative routes · pass {attempt}");
+                Monitor?.Begin("Progress.Alternative", 0, attempt);
                 PlayerNode.RerollSeed = Random.Shared.Next(1, int.MaxValue);
                 try
                 {
@@ -643,7 +644,7 @@ namespace Jump_Bruteforcer
                 // ordinary single solution search anything at all.
                 for (int round = 0; CandidateCount > 1 && round < CandidateCount && gathered.Count < CandidateCount * 2; round++)
                 {
-                    Monitor?.Begin($"Jump timing · pass {round + 1}");
+                    Monitor?.Begin("Progress.Jump", 0, round + 1);
                     int jump = LastJumpFrame(lastInputs);
                     if (jump < 0)
                     {
@@ -673,7 +674,7 @@ namespace Jump_Bruteforcer
             // this one reaches everything the sweep can time differently.
             if (CandidateCount > 1)
             {
-                Monitor?.Begin("Alternative routes · layered search");
+                Monitor?.Begin("Progress.Layered");
                 var collector = new LayeredSearch(CollisionMap, start, goal, startingVSpeed, DisableCactus, UseVerticalBound, physics: Physics, appleStart: InitialTick) { Monitor = Monitor };
                 var sweepWork = new LinkedList<List<(int Depth, Input Mask)>>();
                 var sweepTried = new HashSet<string>();
@@ -736,7 +737,7 @@ namespace Jump_Bruteforcer
             // Slower spellings of the shortest route: every input is held one frame longer at a time
             // and the whole thing is replayed, so only the variants that still reach the goal are
             // kept.
-            if (CandidateCount > 1) Monitor?.Begin("Checking replays");
+            if (CandidateCount > 1) Monitor?.Begin("Progress.Replay");
             AddTimingVariants(gathered, primaryInputs, seen);
             extra.Stop();
 
@@ -764,46 +765,18 @@ namespace Jump_Bruteforcer
             }
             // The sweep can come back shorter than the search the collection started from, so the
             // cost of each entry is measured against the shortest one that was actually found.
-            if (groups.Count == 0) throw new InvalidOperationException("No replay reached the requested goal or a warp.");
+            if (groups.Count == 0) throw InvalidOperation("Error.NoReplay");
             int shortest = groups.Values.Min(c => c.Frames);
             foreach (SolutionCandidate candidate in groups.Values.OrderBy(c => c.Frames).ThenBy(Rank))
             {
-                string strategy = candidate.Strat;
-                if (LaunchX is int x && LaunchY is double y)
-                {
-                    // F000 is the initial state. The last setup frame precedes the jump.
-                    string note = $"Aligned F{LaunchFrames} · X {x} · XA {x % PhysicsParams.WALKING_SPEED}\n" +
-                        $"Y {AlignmentSolver.FormatY(y)}\n";
-                    if (SetupOnly && AllowNudge)
-                    {
-                        int frame = 0;
-                        while (frame < LaunchFrames && (candidate.Inputs[frame] & (Input.NudgeLeft | Input.NudgeRight)) == 0)
-                            frame++;
-                        if (frame == LaunchFrames) note += "A/D not used\n";
-                        else
-                        {
-                            var key = (candidate.Inputs[frame] & Input.NudgeLeft) != 0 ? "A" : "D";
-                            int from = (int)candidate.Points[frame].X % PhysicsParams.WALKING_SPEED;
-                            int to = (int)candidate.Points[frame + 1].X % PhysicsParams.WALKING_SPEED;
-                            note += $"F{frame + 1} · {key} · XA {from} → {to}\n";
-                        }
-                    }
-                    strategy = strategy.Insert(strategy.IndexOf('\n') + 1, note);
-                }
                 uint valid = 0;
-                if (CollisionMap.HasApples)
+                if (CollisionMap.HasApples && InitialTick < AppleClock.Period)
                 {
-                    // The counter is external to the macro. Test the entire final
-                    // spelling, including waits and any direction simplification.
-                    string note = $"Apple start · {AppleClock.Label(InitialTick)}";
-                    if (InitialTick < AppleClock.Period)
-                    {
-                        for (byte tick = 0; tick < AppleClock.Period; tick++)
-                            if (ReachesGoal(candidate.Inputs, tick)) valid |= 1u << tick;
-                        note += $"\nValid start ticks · {AppleClock.Ranges(valid)}";
-                    }
-                    strategy = strategy.Insert(strategy.IndexOf('\n') + 1, note + "\n");
+                    // Only certify start ticks once, after all simplification.
+                    for (byte tick = 0; tick < AppleClock.Period; tick++)
+                        if (ReachesGoal(candidate.Inputs, tick)) valid |= 1u << tick;
                 }
+                string strategy = Annotate(candidate.Strat, candidate, valid, UI.TextCatalog.English);
                 Candidates.Add(new SolutionCandidate(Candidates.Count + 1, candidate.Frames, candidate.Runs,
                     candidate.Frames - shortest, candidate.Macro, strategy, candidate.Points,
                     candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs, Physics = Physics,
@@ -913,9 +886,52 @@ namespace Jump_Bruteforcer
             Macro = SearchOutput.GetMacro(inputs);
             Strat = Strategy(inputs);
         }
-        private static string Strategy(List<Input> inputs) =>
-            $"Frames: {inputs.Count}\n\nVertical inputs:\n{SearchOutput.GetVerticalInputString(inputs, true)}\n\n" +
-            $"Horizontal inputs:\n{SearchOutput.GetHorizontalInputString(inputs)}\n\nInputs per frame:\n{SearchOutput.GetInputString(inputs)}";
+        private string Annotate(string strategy, SolutionCandidate candidate, uint valid, UI.TextCatalog text)
+        {
+            if (LaunchX is int x && LaunchY is double y)
+            {
+                // F000 is the initial state. The last setup frame precedes the jump.
+                string note = text.Format("Report.Align", LaunchFrames, x, x % PhysicsParams.WALKING_SPEED) +
+                    $"Y {AlignmentSolver.FormatY(y)}\n";
+                if (SetupOnly && AllowNudge)
+                {
+                    int frame = 0;
+                    while (frame < LaunchFrames && (candidate.Inputs[frame] & (Input.NudgeLeft | Input.NudgeRight)) == 0)
+                        frame++;
+                    if (frame == LaunchFrames) note += text["Report.NoAD"];
+                    else
+                    {
+                        var key = (candidate.Inputs[frame] & Input.NudgeLeft) != 0 ? "A" : "D";
+                        int from = (int)candidate.Points[frame].X % PhysicsParams.WALKING_SPEED;
+                        int to = (int)candidate.Points[frame + 1].X % PhysicsParams.WALKING_SPEED;
+                        note += $"F{frame + 1} · {key} · XA {from} → {to}\n";
+                    }
+                }
+                strategy = strategy.Insert(strategy.IndexOf('\n') + 1, note);
+            }
+            if (CollisionMap.HasApples)
+            {
+                var note = text.Format("Report.Apple", UI.UiText.Tick(InitialTick, text));
+                if (InitialTick < AppleClock.Period) note += text.Format("Report.Ticks", AppleClock.Ranges(valid));
+                strategy = strategy.Insert(strategy.IndexOf('\n') + 1, note + "\n");
+            }
+            return strategy;
+        }
+
+        private static string Strategy(List<Input> inputs) => Strategy(inputs, UI.TextCatalog.English);
+
+        private static string Strategy(List<Input> inputs, UI.TextCatalog text) =>
+            text.Format("Report.Vertical", inputs.Count, SearchOutput.GetVerticalInputString(inputs, true)) +
+            text.Format("Report.Horizontal", SearchOutput.GetHorizontalInputString(inputs), SearchOutput.GetInputString(inputs, text));
+
+        internal string DisplayStrategy(UI.TextCatalog text)
+        {
+            if (Candidates.Count == 0) return AutoPassCount > 0 ? FormatAutoResult(text, "") : UI.SearchSetup.FailureDetails(this, text);
+            if ((uint)SelectedCandidateIndex >= Candidates.Count) return "";
+            var route = Candidates[SelectedCandidateIndex];
+            var strategy = Annotate(Strategy(route.Inputs.ToList(), text), route, route.ValidAppleStarts, text);
+            return AutoPassCount > 0 ? FormatAutoResult(text, strategy) : strategy;
+        }
 
         /// <summary>Frames of the two routes that do not visit the same positions.</summary>
         private static int RouteDistance(string left, string right)
@@ -998,16 +1014,16 @@ namespace Jump_Bruteforcer
             List<Input>? inputs, referenceInputs = null;
             if (LayeredUsesAStarBound)
             {
-                if (draw) Monitor?.Begin("A* · finding frame limit");
+                if (draw) Monitor?.Begin("Progress.Bound");
                 SearchResult reference = RunNodeSearch(false);
                 referenceInputs = lastInputs;
-                uint bound = reference.Success ? (uint)ParseFrames(Strat) : uint.MaxValue;
-                if (draw) Monitor?.Begin("Minimize frames · layered search");
+                uint bound = reference.Success ? (uint)referenceInputs.Count : uint.MaxValue;
+                if (draw) Monitor?.Begin("Progress.LayeredFrames");
                 inputs = bound == uint.MaxValue ? null : layered.RunWithBound(bound);
             }
             else
             {
-                if (draw) Monitor?.Begin("Minimize frames · beam and layered search");
+                if (draw) Monitor?.Begin("Progress.Beam");
                 inputs = layered.Run(Math.Max(1, BeamWidth));
             }
             if (inputs != null && PreferConcise)
@@ -1080,7 +1096,7 @@ namespace Jump_Bruteforcer
             if (AlignLaunch && CanAlignLaunch &&
                 !CollisionMap.ReachesGoal(Root().State, goal))
             {
-                Monitor?.Begin("Scanning launch heights");
+                Monitor?.Begin("Progress.Align");
                 long before = Stopwatch.GetTimestamp();
                 var token = Monitor?.Cancellation ?? default;
                 var plan = LaunchAlignment.Find(CollisionMap, Root().State, GoalX, token);
@@ -1221,7 +1237,13 @@ namespace Jump_Bruteforcer
 
             if (rootDistance != uint.MaxValue)
             {
-                if (draw) Monitor?.Begin(approach != null ? "A* · approaching launch" : timed ? "A* · apple timing" : fine ? $"A* · retry at {grid.Label}" : launch != null ? "A* · aligned launch" : "A* search", previous);
+                if (draw && Monitor != null)
+                {
+                    if (approach != null) Monitor.Begin("Progress.Approach", previous);
+                    else if (timed) Monitor.Begin("Progress.Apple", previous);
+                    else if (fine) Monitor.Begin("Progress.Retry", previous, grid.Label);
+                    else Monitor.Begin(launch != null ? "Progress.Aligned" : "Progress.AStar", previous);
+                }
                 int expanded = 0;
                 bool rootVisited = false;
                 while (openSet.TryPop(out SearchNode v, out uint vCost))
@@ -1345,14 +1367,6 @@ namespace Jump_Bruteforcer
             if (vertical == null || geometric == uint.MaxValue) return geometric;
             uint bound = VerticalBound.At(vertical, state.Y, state.VSpeed, (state.Flags & Bools.CanDJump) != Bools.None);
             return Math.Max(geometric, bound);
-        }
-
-        internal static int ParseFrames(string strat)        {
-            const string prefix = "Frames: ";
-            if (!strat.StartsWith(prefix)) return int.MaxValue;
-            int end = strat.IndexOf('\n');
-            string text = end < 0 ? strat.Substring(prefix.Length) : strat.Substring(prefix.Length, end - prefix.Length);
-            return int.TryParse(text.Trim(), out int frames) ? frames : int.MaxValue;
         }
 
         private static ulong Priority(uint cost, uint timestamp) => ((ulong)cost << 32) | timestamp;

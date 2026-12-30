@@ -78,18 +78,20 @@ namespace Jump_Bruteforcer
         /// Human readable name of the inputs of a single frame. The A/D nudge bits are printed as
         /// the keys they stand for, the other bits keep their enum names.
         /// </summary>
-        public static string GetInputName(Input input)
+        public static string GetInputName(Input input) => GetInputName(input, UI.TextCatalog.English);
+
+        internal static string GetInputName(Input input, UI.TextCatalog text)
         {
             if (input == Input.Neutral)
             {
-                return nameof(Input.Neutral);
+                return text["Input.Neutral"];
             }
 
             StringBuilder sb = new();
-            AppendFlag(sb, input, Input.Left, nameof(Input.Left));
-            AppendFlag(sb, input, Input.Right, nameof(Input.Right));
-            AppendFlag(sb, input, Input.Jump, nameof(Input.Jump));
-            AppendFlag(sb, input, Input.Release, nameof(Input.Release));
+            AppendFlag(sb, input, Input.Left, text["Input.Left"]);
+            AppendFlag(sb, input, Input.Right, text["Input.Right"]);
+            AppendFlag(sb, input, Input.Jump, text["Input.Jump"]);
+            AppendFlag(sb, input, Input.Release, text["Input.Release"]);
             AppendFlag(sb, input, Input.NudgeLeft, "A");
             AppendFlag(sb, input, Input.NudgeRight, "D");
             return sb.ToString();
@@ -107,7 +109,9 @@ namespace Jump_Bruteforcer
             }
         }
 
-        public static string GetInputString(List<Input> inputs)
+        public static string GetInputString(List<Input> inputs) => GetInputString(inputs, UI.TextCatalog.English);
+
+        internal static string GetInputString(List<Input> inputs, UI.TextCatalog text)
         {
             if (inputs.Count == 0)
                 // return "Frames: 0";
@@ -128,13 +132,13 @@ namespace Jump_Bruteforcer
                 }
                 else
                 {
-                    sb.AppendLine($"{GetInputName(PreviousInput)}{(Count > 1 ? $" x{Count}" : "")}");
+                    sb.AppendLine($"{GetInputName(PreviousInput, text)}{(Count > 1 ? $" x{Count}" : "")}");
                     PreviousInput = inputs[i];
                     Count = 1;
                 }
             }
 
-            sb.AppendLine($"{GetInputName(PreviousInput)}{(Count > 1 ? $" x{Count}" : "")}");
+            sb.AppendLine($"{GetInputName(PreviousInput, text)}{(Count > 1 ? $" x{Count}" : "")}");
 
             return sb.ToString();
         }

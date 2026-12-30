@@ -17,11 +17,17 @@ The map shows where the player's center can move. Obstacles are expanded by the 
 3. Keep **Auto** for a first attempt or choose a [manual preset](#search-presets). Press **F5** or click **Start search**. A percentage shows the share of the state budget used. Time per state varies. **Cancel search** stops the current job.
 4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Use the expand button beside **Copy macro** for long routes. Short windows open successful results at full sidebar height. Choose **Setup** or press Esc to return. Editing a route or changing maps clears the previous result.
 
+### Interface language / 界面语言
+
+Choose **English** or **简体中文** in the main toolbar or the guide. All open windows update in place, including the solution and frame inspector. You can change language during a search without restarting it. The first launch follows the Windows display language (Chinese for Chinese locales, English otherwise). The app saves your selection in `%LOCALAPPDATA%\Jump Bruteforcer\language.txt`.
+
+在主窗口或指南右上角切换 **简体中文** 和 **English**。切换时会保留地图、搜索参数、解法和当前帧，正在进行的搜索也会继续。坐标仍用小数点，跳法记号和导出的宏保持不变。第一次启动跟随系统显示语言，之后沿用上次选择。
+
 ### In-app guide
 
 Choose **Guide** or focus a control and press **F1**. The guide takes the place of the map while you read. Use the **?** buttons beside section headings to jump to a topic. You can edit settings beside the guide and start a search directly. Press **Esc** to return to the map with your edits and previous view intact.
 
-Choose **English** or **中文** inside the guide. Search accepts terms in either language. Try `multi-state`, `判重`, `贴墙`, `JC` or `.5ya BH`. The switch affects the guide for the current session. For frame playback, open **?** → **Frame guide…** in the inspector. The separate alignment window also has a guide.
+Guide search accepts terms in either language. Try `multi-state`, `判重`, `贴墙`, `JC` or `.5ya BH`. For frame playback, open **?** → **Frame guide…** in the inspector. The separate alignment window also has a guide.
 
 ### Try a simple route
 
@@ -100,7 +106,7 @@ Choose a manual preset, then **Options** → **Parameters**. **Single**, **Fine 
 | Weight | Multiplier from 1 to 100 on the A* distance estimate. First pass and Fine retry default to 1, Multi-state retry to 2. The Precision preset uses 3 for both passes. Larger values can favor progress toward the goal at the expense of route length. |
 | Auto retry grid | Multi-state uses Y/VY scales 6/8 with sticky vines or cycling apples and 10/10 elsewhere. Clear this box to edit them. |
 | States per key | In sensitive regions, Multi-state keeps 1, 2 or 4 representatives. Two splits by the parity of the projected row three frames ahead. Four also considers the row eight frames ahead. |
-| Collect routes (max) | Ask for 2–64 routes. The default is 8. Requesting alternatives switches off Multi-state and launch alignment. |
+| Collect routes (target) | Aim for 2–64 routes. The default is 8. Grouping similar routes and trying other jump timings can produce fewer or more results. Requesting alternatives switches off Multi-state and launch alignment. |
 
 Start with a modest state limit when increasing precision. A finer grid can use several GB. A limit covers accepted states in the primary A* search, including its launch attempts. Extra routes, the alignment solver and frame minimization have separate costs. Frame minimization uses its own search settings. The controls for A* passes are disabled in that mode.
 

@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Jump_Bruteforcer.UI;
 using Microsoft.Win32;
 using Microsoft.WindowsAPICodePack.Dialogs;
@@ -36,8 +37,13 @@ public partial class MainWindow : Window
         Guide.Dismissed += (_, _) => CloseGuide();
         InitializeParameters();
         InitializeAuto();
-        ApplePicker.ItemsSource = Enumerable.Range(0, AppleClock.Period + 2).Select(AppleClock.Label).ToArray();
-        Closed += (_, _) => running?.Cancel();
+        ApplePicker.ItemsSource = Enumerable.Range(0, AppleClock.Period + 2).Select(i => new ComboBoxItem { Content = Tick(i, Current) }).ToArray();
+        UiText.Instance.Changed += RefreshLanguage;
+        Closed += (_, _) =>
+        {
+            UiText.Instance.Changed -= RefreshLanguage;
+            running?.Cancel();
+        };
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         search = new Search((200, 200), (300, 300), new CollisionMap(new Dictionary<(int, int), CollisionType>(), null));
@@ -54,10 +60,46 @@ public partial class MainWindow : Window
         if (!busy && hasResults && ((TextBox)sender).IsKeyboardFocused) ClearResult();
     }
 
-    private void SetStatus(string message, string color = "Muted")
+    private Func<string>? statusText;
+    private double? durationSeconds;
+
+    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        HeaderBrand.Wordmark.Visibility = e.NewSize.Width < 1090 ? Visibility.Collapsed : Visibility.Visible;
+
+    private void RefreshLanguage()
     {
-        Status.Text = message;
-        Status.ToolTip = message;
+        foreach (int tick in new[] { AppleClock.FixedA, AppleClock.FixedB })
+            ((ComboBoxItem)ApplePicker.Items[tick]).Content = Tick(tick, Current);
+        RefreshSetup(keepEdits: true);
+        RefreshResetButton(!autoMode && TuningTab.IsChecked == true);
+        if (invalidParameter != null)
+        {
+            if (autoMode) EditAutoLimits();
+            else EditParameters();
+        }
+        if (busy && progress is { } p)
+        {
+            ShowProgress(p.Phase, p.Visited);
+            CancelSearch.Content = CancelSearch.IsEnabled ? T("Search.Cancel") : T("Status.Canceling");
+        }
+        if (statusText != null)
+        {
+            Status.Text = statusText();
+            Status.ToolTip = Status.Text;
+        }
+        if (durationSeconds.HasValue) Duration.Text = T("Status.Duration", durationSeconds);
+        if (Probe.IsVisible) UpdateProbe(Mouse.GetPosition(MapHost));
+        if (hasResults) RefreshSolution();
+        LayoutResult();
+    }
+
+    private void RefreshSolution() => SolutionText.Text = search.DisplayStrategy(Current);
+
+    private void SetStatus(Func<string> message, string color = "Muted")
+    {
+        statusText = message;
+        Status.Text = message();
+        Status.ToolTip = Status.Text;
         Signal.Fill = (Brush)FindResource(color);
     }
 
@@ -67,6 +109,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(Search.PlayerPath)) UpdateFrameDots();
         if (e.PropertyName == nameof(Search.SelectedCandidateIndex) && hasResults && !busy)
         {
+            RefreshSolution();
             SolutionText.ScrollToHome();
             CopyMacroButton.IsEnabled = search.Macro.Length > 0;
         }
@@ -90,33 +133,35 @@ public partial class MainWindow : Window
             return missing.Length == 0 ? description : missing;
         }
 
-        string? exitOptimalMode = search.UseLayeredBfs ? "Turn off Minimize frames." : null;
+        string? exitOptimalMode = search.UseLayeredBfs ? T("Hint.NoLayered") : null;
         LaunchAssist.ToolTip = Hint(
-            "Scan for a precise straight jump here or after reaching a narrow passage.\n" +
-            "Intermediate alignment needs cactus enabled. Some launch columns also need A/D.\n" +
-            "The route includes all inputs from the original start.",
-            search.CollisionMap.HasVines ? "Launch alignment is unavailable on maps with vines." : null,
-            search.UseFloat32 ? null : "Turn on Float32 (Y, VY).",
+            T("Hint.Scan") +
+            T("Hint.Cactus") +
+            T("Hint.Full"),
+            search.CollisionMap.HasVines ? T("Hint.Vine") : null,
+            search.UseFloat32 ? null : T("Hint.Float"),
             exitOptimalMode,
-            search.CollectEqualSolutions ? "Turn off Collect alternative routes." : null,
-            search.StartingVSpeed == 0 ? null : "Set Initial vertical speed to 0.");
+            search.CollectEqualSolutions ? T("Hint.NoExtra") : null,
+            search.StartingVSpeed == 0 ? null : T("Hint.Rest"));
         PrecisionRetry.ToolTip = Hint(
-            $"Retry with a separate Y and VY grid. All primary passes share {SearchSetup.Count(search.PrecisionBudget)} states.",
+            T("Hint.Retry", SearchSetup.Count(search.PrecisionBudget)),
             exitOptimalMode);
         MultiRetry.ToolTip = Hint(
-            $"Retry after exhaustion or {SearchSetup.Count(search.FirstPassBudget)} states.\n" +
-            $"Keep up to {search.Tuning.Slots} states per key near obstacles. {SearchSetup.Count(search.MultiStateBudget)} states total. May use several GB.",
+            T("Hint.Multi", SearchSetup.Count(search.FirstPassBudget)) +
+            T("Hint.Slots", search.Tuning.Slots, SearchSetup.Count(search.MultiStateBudget)),
             exitOptimalMode,
-            search.CollectEqualSolutions ? "Turn off Collect alternative routes." : null);
+            search.CollectEqualSolutions ? T("Hint.NoExtra") : null);
         NudgeCost.ToolTip = Hint(
-            "Setup only permits A/D while walking to a detected launch column.\nThe other choices allow A/D during the whole search at different costs.",
-            search.AllowNudge ? null : "Turn on Allow A/D (d-trick).",
+            T("Hint.Nudge"),
+            search.AllowNudge ? null : T("Hint.Allow"),
             exitOptimalMode);
     }
 
     private void ClearResult()
     {
         hasResults = false;
+        SolutionText.Clear();
+        durationSeconds = null;
         GuidePanel.SetTopic(ResultHelp, "results");
         ExpandSolution(false);
         tracks = null;
@@ -129,7 +174,7 @@ public partial class MainWindow : Window
         CopyMacroButton.IsEnabled = VisitsView.IsEnabled = HeuristicView.IsEnabled = false;
         ImageHeatMap.Source = null;
         MapView.IsChecked = true;
-        SetStatus("Ready to search", "GoalColor");
+        SetStatus(() => T("Status.Ready"), "GoalColor");
     }
 
     private void UpdateMapImage() =>
@@ -157,15 +202,19 @@ public partial class MainWindow : Window
         ApplyViewport();
         AlignmentButton.IsEnabled = RunButton.IsEnabled = true;
         if (!map.hasPlayerStart || !map.hasWarp)
-            SetStatus("Check the start and goal before searching.");
+            SetStatus(() => T("Status.Check"));
     }
 
     private void ButtonSelectJMap_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { DefaultExt = ".jmap", Filter = "Map files|*.jmap;*.cmap;*.txt" };
+        var dialog = new OpenFileDialog { DefaultExt = ".jmap", Filter = T("Map.Filter") };
         if (dialog.ShowDialog(this) != true) return;
         try { ShowMap(Parser.Parse(Path.GetExtension(dialog.FileName), File.ReadAllText(dialog.FileName)), dialog.SafeFileName); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Cannot open map"); }
+        catch (Exception ex) when (ex is FormatException or OverflowException or IndexOutOfRangeException)
+        {
+            MessageBox.Show(this, T("Map.BadFormat"), T("Map.Error"));
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, T("Map.Error")); }
     }
 
     private bool ValidStart() =>
@@ -184,7 +233,7 @@ public partial class MainWindow : Window
             || Validation.GetHasError(SpeedField) || !double.IsFinite(search.Physics.Store(search.StartingVSpeed)))
         {
             if (SettingsPanel.IsVisible) ShowSettings(false);
-            SetStatus("Check the coordinates and initial speed. X ranges from 0 to 800 and Y from 0 to 608.", "ErrorColor");
+            SetStatus(() => T("Error.Coordinates"), "ErrorColor");
             return;
         }
         using var request = new CancellationTokenSource();
@@ -195,8 +244,8 @@ public partial class MainWindow : Window
             ClearResult();
             await SolveAsync(request.Token);
         }
-        catch (OperationCanceledException) { SetStatus("Search canceled", "Muted"); }
-        catch (Exception ex) { SetStatus(ex.Message, "ErrorColor"); }
+        catch (OperationCanceledException) { SetStatus(() => T("Status.Canceled"), "Muted"); }
+        catch (Exception ex) { SetStatus(() => ErrorText(ex), "ErrorColor"); }
         finally { running = null; SetBusy(false); }
     }
 
@@ -208,8 +257,9 @@ public partial class MainWindow : Window
             CloseGuide(false);
             if (SettingsPanel.IsVisible) ShowSettings(false);
             ExpandSolution(false);
-            ShowProgress("Preparing map", 0);
+            ShowProgress(new("Progress.Prepare"), 0);
         }
+        else progress = null;
         Toolbar.IsEnabled = MapColumn.IsEnabled = RoutePanel.IsEnabled = !value;
         SearchHelp.IsEnabled = OpenSettings.IsEnabled = Presets.IsEnabled = !value;
         CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -217,19 +267,19 @@ public partial class MainWindow : Window
         // LayoutResult needs the available height when the worker returns, even during progress.
         SolutionPanel.Visibility = value ? Visibility.Hidden : Visibility.Visible;
         CancelSearch.IsEnabled = value;
-        CancelSearch.Content = "Cancel search";
+        CancelSearch.Content = T("Search.Cancel");
         RefreshSetup();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         CancelSearch.IsEnabled = false;
-        CancelSearch.Content = "Canceling…";
-        SetStatus("Canceling…", "Accent");
+        CancelSearch.Content = T("Status.Canceling");
+        SetStatus(() => T("Status.Canceling"), "Accent");
         running?.Cancel();
     }
 
-    private async Task<bool> SolveAsync(CancellationToken token, string prefix = "")
+    private async Task<bool> SolveAsync(CancellationToken token, string room = "")
     {
         var monitor = new SearchMonitor(token);
         var elapsed = Stopwatch.StartNew();
@@ -237,10 +287,13 @@ public partial class MainWindow : Window
         void RefreshProgress()
         {
             if (token.IsCancellationRequested) return;
-            SetStatus($"{prefix}{monitor.Phase} · {FileName.Text}", "Accent");
-            ShowProgress(monitor.Phase, monitor.Visited);
-            NodeCount.Text = monitor.Visited.ToString("N0");
-            Duration.Text = $"{elapsed.Elapsed.TotalSeconds:0.00} s";
+            var phase = monitor.Phase;
+            int visited = monitor.Visited;
+            ShowProgress(phase, visited);
+            SetStatus(() => (room.Length > 0 ? T("Batch.Room", room) : "") + $"{PhaseLabel.Text} · {FileName.Text}", "Accent");
+            NodeCount.Text = visited.ToString("N0");
+            durationSeconds = elapsed.Elapsed.TotalSeconds;
+            Duration.Text = T("Status.Duration", durationSeconds);
         }
         timer.Tick += (_, _) => RefreshProgress();
         RefreshProgress();
@@ -254,52 +307,61 @@ public partial class MainWindow : Window
         finally
         {
             timer.Stop();
-            Duration.Text = $"{elapsed.Elapsed.TotalSeconds:0.00} s";
+            durationSeconds = elapsed.Elapsed.TotalSeconds;
+            Duration.Text = T("Status.Duration", durationSeconds);
         }
         search.PropertyChanged -= SearchChanged;
         search = result;
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        RefreshSolution();
         ExpandSolution(false);
         UpdateFrameDots();
         NodeCount.Text = long.TryParse(search.NodesVisited, out var count) ? count.ToString("N0") : search.NodesVisited;
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
         SolutionText.ScrollToHome();
-        string mode = search.UseFloat32 ? " · float32" : "";
-        if (search.CollisionMap.JtoolPhysics) mode += " · Jtool GMS physics";
-        if (autoMode) mode = $" · Auto · {search.AutoStage} · {search.Physics}";
-        else if (search.Retried) mode += search.RetryMultiState ? " · multi-state retry" : $" · {search.RetryGrid.Label} retry";
-        if (search.LaunchY is double height)
-            mode += $" · aligned at F{search.LaunchFrames} · X {search.LaunchX} · Y {CoordinateText.Exact(height)}";
+        string Mode()
+        {
+            string mode = search.UseFloat32 ? T("Mode.Float") : "";
+            if (search.CollisionMap.JtoolPhysics) mode += T("Mode.Jtool");
+            if (autoMode) mode = T("Mode.Auto", Search.StageName(Current, search.AutoStage), search.Physics);
+            else if (search.Retried) mode += search.RetryMultiState ? T("Mode.Multi") : T("Mode.Retry", search.RetryGrid.Label);
+            if (search.LaunchY is double height)
+                mode += T("Mode.Aligned", search.LaunchFrames, search.LaunchX, CoordinateText.Exact(height));
+            return mode;
+        }
         GuidePanel.SetTopic(ResultHelp, search.Candidates.Count == 0 ? "failure" : "results");
         if (search.Candidates.Count == 0)
         {
             if (autoMode)
             {
-                SetStatus(search.AutoIncomplete ? "Auto search incomplete. See the pass log in Solution." :
-                    search.AutoVisited == 0 ? "No path in the distance map. Check the endpoints." : "No route found in the tested grids.", "ErrorColor");
+                SetStatus(() => search.AutoIncomplete ? T("Status.Incomplete") :
+                    search.AutoVisited == 0 ? T("Status.Blocked") : T("Report.NotFound"), "ErrorColor");
                 return false;
             }
-            search.Strat = SearchSetup.FailureDetails(search);
-            string reason = search.BudgetReached ? "State limit reached · search incomplete"
-                : search.Retried ? "Both A* passes exhausted" : "No route found. Check the endpoints or adjust the search options.";
-            if (search.MissedLaunchColumn) reason += " · Try Allow A/D if supported by your game.";
-            SetStatus(reason + mode, "ErrorColor");
+            search.Strat = SearchSetup.FailureDetails(search, TextCatalog.English);
+            SetStatus(() =>
+            {
+                string reason = search.BudgetReached ? T("Status.Capped")
+                    : search.Retried ? T("Status.Exhausted") : T("Status.Missing");
+                if (search.MissedLaunchColumn) reason += T("Status.SuggestDT");
+                return reason + Mode();
+            }, "ErrorColor");
             return false;
         }
         InspectButton.IsEnabled = true;
         CopyMacroButton.IsEnabled = search.Macro.Length > 0;
-        if (Sidebar.ActualHeight < 570 && string.IsNullOrEmpty(prefix)) ExpandSolution(true);
-        SetStatus((search.Candidates.Count == 1 ? "Route found" : $"{search.Candidates.Count} routes found") + mode, "GoalColor");
+        if (Sidebar.ActualHeight < 570 && room.Length == 0) ExpandSolution(true);
+        SetStatus(() => (search.Candidates.Count == 1 ? T("Status.Found") : T("Status.Routes", search.Candidates.Count)) + Mode(), "GoalColor");
         return true;
     }
 
     private async void BruteforceProjectButton_Click(object sender, RoutedEventArgs e)
     {
         if (busy || !ParametersValid()) return;
-        using var dialog = new CommonOpenFileDialog { IsFolderPicker = true, Multiselect = true };
+        using var dialog = new CommonOpenFileDialog { Title = T("Map.Rooms"), IsFolderPicker = true, Multiselect = true };
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok) return;
         var rooms = dialog.FileNames.ToArray();
         string output = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jump Bruteforcer macros");
@@ -318,8 +380,8 @@ public partial class MainWindow : Window
             for (int i = 0; i < rooms.Length; i++)
             {
                 string room = rooms[i];
-                string prefix = $"Room {i + 1}/{rooms.Length} · ";
-                SetStatus(prefix + Path.GetFileName(room), "Accent");
+                string position = $"{i + 1}/{rooms.Length}";
+                SetStatus(() => T("Batch.Room", position) + Path.GetFileName(room), "Accent");
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 request.Token.ThrowIfCancellationRequested();
                 try
@@ -329,7 +391,7 @@ public partial class MainWindow : Window
                     if (!map.hasPlayerStart || !map.hasWarp) continue;
                     string name = Path.GetFileName(room);
                     ShowMap(map, Path.Join(name, "instances.txt"));
-                    if (!ValidStart() || !await SolveAsync(request.Token, prefix)) continue;
+                    if (!ValidStart() || !await SolveAsync(request.Token, position)) continue;
                     request.Token.ThrowIfCancellationRequested();
                     SetBusy(false);
                     batch.Save(name, search.Macro, ExportImage);
@@ -339,12 +401,12 @@ public partial class MainWindow : Window
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, Path.GetFileName(room)); }
                 finally { SetBusy(true); }
             }
-            SetStatus($"Exported {saved} of {rooms.Length} rooms" + (saved > 0 ? $" to {batch.Folder}" : ""),
+            SetStatus(() => T("Batch.Done", saved, rooms.Length) + (saved > 0 ? T("Batch.Path", batch.Folder) : ""),
                 saved == rooms.Length ? "GoalColor" : "Muted");
         }
         catch (OperationCanceledException)
         {
-            SetStatus($"Batch canceled · {saved} of {rooms.Length} rooms exported" + (saved > 0 ? $" to {batch.Folder}" : ""));
+            SetStatus(() => T("Batch.Canceled", saved, rooms.Length) + (saved > 0 ? T("Batch.Path", batch.Folder) : ""));
         }
         finally { running = null; SetBusy(false); }
     }
@@ -369,7 +431,7 @@ public partial class MainWindow : Window
         if (busy || search.SelectedCandidateIndex < 0 || !hasResults) return;
         if (search.Candidates.Any(c => c.Inputs.Length + 1 != c.Points.Count))
         {
-            SetStatus("Cannot inspect an incomplete replay. Run the search again.", "ErrorColor");
+            SetStatus(() => T("Error.Replay"), "ErrorColor");
             return;
         }
         tracks ??= search.Candidates.Select(candidate => new FrameTrack(candidate)).ToArray();
@@ -390,7 +452,7 @@ public partial class MainWindow : Window
     {
         if (!ValidStart())
         {
-            SetStatus("Enter a valid start position for alignment.", "ErrorColor");
+            SetStatus(() => T("Error.Align"), "ErrorColor");
             return;
         }
         new Precision.AlignmentWindow(search.CollisionMap, search.StartX, search.StartY) { Owner = this }.ShowDialog();
@@ -545,12 +607,12 @@ public partial class MainWindow : Window
         // A release may arrive without a final move, or after zooming during capture.
         if (!new Rect(MapHost.RenderSize).Contains(cursor) || viewport.Pick(cursor) is not MapPick raw) return true;
         if (raw != drag.Raw) drag = CreateSelection(button, raw);
-        string name = drag.Start ? "Start" : "Goal";
+        string Endpoint() => drag.Start ? T("Route.Start") : T("Route.Goal");
         if (drag.Invalid)
         {
-            SetStatus(drag.Result.Unavailable
-                ? $"No valid point within {MapSnap.Radius} px. {name} unchanged."
-                : "Outside the map. Start unchanged.", "ErrorColor");
+            SetStatus(() => drag.Result.Unavailable
+                ? T("Pick.None", MapSnap.Radius, Endpoint())
+                : T("Pick.Outside"), "ErrorColor");
             return true;
         }
 
@@ -563,8 +625,8 @@ public partial class MainWindow : Window
         else if (search.GoalX != pick.X || search.GoalY != pick.GoalRow)
             (search.GoalX, search.GoalY) = (pick.X, pick.GoalRow);
 
-        string action = drag.Result.Snapped ? "snapped" : "set";
-        SetStatus($"{name} {action} to X {pick.X}, Y {CoordinateText.Exact(pick.StartY)}", drag.Start ? "StartColor" : "GoalColor");
+        string ActionName() => drag.Result.Snapped ? T("Pick.Snapped") : T("Pick.Set");
+        SetStatus(() => T("Pick.Result", Endpoint(), ActionName(), pick.X, CoordinateText.Exact(pick.StartY)), drag.Start ? "StartColor" : "GoalColor");
         UpdateProbe(cursor);
         return true;
     }
@@ -607,7 +669,7 @@ public partial class MainWindow : Window
             }
             return;
         }
-        if (e.Key != Key.Escape) return;
+        if (e.Key != Key.Escape || LanguagePicker.IsDropDownOpen) return;
         if (selection != null)
         {
             CancelSelection();
@@ -710,8 +772,8 @@ public partial class MainWindow : Window
         var kind = goal ? GoalKind(pick.X, pick.GoalRow) : CollisionAt(pick.X, pick.StartRow);
         string kindLabel = goal ? GoalDescription(pick.X, pick.GoalRow) : KindName(kind);
         PixelLabel.Text = $"X {pick.X}  XA {CoordinateText.XAlign(pick.X)}  Y {CoordinateText.Exact(pick.StartY)}";
-        CellLabel.Text = invalid ? (pick.ValidStart ? "No match" : "Outside")
-            : selection?.Result.Snapped == true ? "Snapped" : kindLabel;
+        CellLabel.Text = invalid ? (pick.ValidStart ? T("Pick.Invalid") : T("Pick.Out"))
+            : selection?.Result.Snapped == true ? T("Pick.Snap") : kindLabel;
         CellLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : kind switch
         {
             CollisionType.Killer => "ErrorColor", CollisionType.None => goal ? "GoalColor" : "StartColor",
@@ -721,20 +783,20 @@ public partial class MainWindow : Window
         if (selection != null)
         {
             int row = goal ? raw.GoalRow : raw.StartRow;
-            string sourceKind = row >= Map.HEIGHT ? "Outside" : KindName(CollisionAt(raw.X, row));
-            StartRowLabel.Text = $"Cursor {raw.X},{row} · {sourceKind}";
-            string label = goal ? "Goal" : "Start";
-            GoalRowLabel.Text = invalid ? $"{label} unchanged" :
+            string sourceKind = row >= Map.HEIGHT ? T("Pick.Out") : KindName(CollisionAt(raw.X, row));
+            StartRowLabel.Text = T("Pick.Cursor", raw.X, row, sourceKind);
+            string label = goal ? T("Route.Goal") : T("Route.Start");
+            GoalRowLabel.Text = invalid ? T("Pick.Keep", label) :
                 $"{label} {(goal ? pick.GoalRow : pick.StartRow)} · {kindLabel}";
             GoalRowLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : goal ? "GoalColor" : "StartColor");
         }
         else
         {
-            StartRowLabel.Text = $"Start {pick.StartRow} · {(pick.ValidStart ? KindName(kind) : "Outside")}";
-            GoalRowLabel.Text = $"Goal {raw.GoalRow} · {GoalDescription(raw.X, raw.GoalRow)}";
+            StartRowLabel.Text = T("Pick.Start", pick.StartRow, pick.ValidStart ? KindName(kind) : T("Pick.Out"));
+            GoalRowLabel.Text = T("Pick.Goal", raw.GoalRow, GoalDescription(raw.X, raw.GoalRow));
             GoalRowLabel.Foreground = (Brush)FindResource("GoalColor");
         }
-        Probe.ToolTip = $"Cursor  X {raw.X}  XA {CoordinateText.XAlign(raw.X)}  Y {CoordinateText.Exact(raw.StartY)}\n{StartRowLabel.Text}    {GoalRowLabel.Text}";
+        Probe.ToolTip = T("Pick.Hover", raw.X, CoordinateText.XAlign(raw.X), CoordinateText.Exact(raw.StartY), StartRowLabel.Text, GoalRowLabel.Text);
     }
 
     private CollisionType CollisionAt(int x, int row) =>
@@ -749,24 +811,24 @@ public partial class MainWindow : Window
         var map = search.CollisionMap;
         if (kind == CollisionType.None && map.HasApples && search.InitialTick < AppleClock.Period)
         {
-            if (map.GetCollisionTypes(x, row, false, 0) != CollisionType.None) return "Free in B";
-            if (map.GetCollisionTypes(x, row, false, AppleClock.Hold) != CollisionType.None) return "Free in A";
+            if (map.GetCollisionTypes(x, row, false, 0) != CollisionType.None) return T("Pick.FreeB");
+            if (map.GetCollisionTypes(x, row, false, AppleClock.Hold) != CollisionType.None) return T("Pick.FreeA");
         }
         return KindName(kind);
     }
 
-    private static string KindName(CollisionType kind) => kind == CollisionType.None ? "Free" : kind.ToString();
+    private static string KindName(CollisionType kind) => kind == CollisionType.None ? T("Pick.Free") : T("Cell." + kind);
 
     private void CopyMacroButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             Clipboard.SetText(search.Macro);
-            SetStatus("Macro copied", "GoalColor");
+            SetStatus(() => T("Status.Copy"), "GoalColor");
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            SetStatus("The clipboard is busy. Try again.", "ErrorColor");
+            SetStatus(() => T("Error.Clipboard"), "ErrorColor");
         }
     }
 }

@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using System.Globalization;
 
 namespace Jump_Bruteforcer.UI;
@@ -81,47 +82,49 @@ internal static class SearchSetup
     public static string Summary(Search s)
     {
         var parts = new List<string>();
-        if (s.UseLayeredBfs) parts.Add("Minimize frames");
+        if (s.UseLayeredBfs) parts.Add(T("Strategy.Minimize"));
         if (s.RetryMultiState)
         {
-            parts.Add("Multi-state retry");
+            parts.Add(T("Retry.Multi"));
             if (s.Tuning.Multi != null) parts.Add(s.RetryGrid.Label);
-            if (s.Tuning.Slots != 4) parts.Add($"{s.Tuning.Slots} per key");
+            if (s.Tuning.Slots != 4) parts.Add(T("Summary.Slots", s.Tuning.Slots));
         }
-        if (s.RetryPrecision) parts.Add(s.RetryGrid.Label + " retry");
-        if (!s.UseLayeredBfs && s.Tuning.Primary != StateGrid.Normal) parts.Add(s.Tuning.Primary.Label + " first");
-        if (!s.UseLayeredBfs && s.HeuristicWeight != 1) parts.Add($"Weight {s.HeuristicWeight}");
-        if (s.AlignLaunch) parts.Add("Align Y");
-        if (s.CollectEqualSolutions) parts.Add($"Up to {s.CandidateCount} routes");
-        if (s.AllowNudge) parts.Add(s.SetupOnly ? "A/D setup only" : "A/D");
-        if (s.DisableCactus) parts.Add("No cactus");
-        if (!s.PreferConcise) parts.Add("Raw inputs");
-        if (parts.Count == 0) parts.Add("Single route");
-        if (s.PreferConcise && parts.Count == 1) parts.Add("Simplified inputs");
+        if (s.RetryPrecision) parts.Add(s.RetryGrid.Label + T("Summary.Retry"));
+        if (!s.UseLayeredBfs && s.Tuning.Primary != StateGrid.Normal) parts.Add(s.Tuning.Primary.Label + T("Summary.First"));
+        if (!s.UseLayeredBfs && s.HeuristicWeight != 1) parts.Add(T("Summary.Weight", s.HeuristicWeight));
+        if (s.AlignLaunch) parts.Add(T("Summary.Align"));
+        if (s.CollectEqualSolutions) parts.Add(T("Summary.Routes", s.CandidateCount));
+        if (s.AllowNudge) parts.Add(s.SetupOnly ? T("Summary.AD") : "A/D");
+        if (s.DisableCactus) parts.Add(T("Summary.Cactus"));
+        if (!s.PreferConcise) parts.Add(T("Summary.Raw"));
+        if (parts.Count == 0) parts.Add(T("Summary.One"));
+        if (s.PreferConcise && parts.Count == 1) parts.Add(T("Summary.Simple"));
         return string.Join("  ·  ", parts);
     }
 
-    internal static string FailureDetails(Search s)
+    internal static string FailureDetails(Search s) => FailureDetails(s, UiText.Current);
+
+    internal static string FailureDetails(Search s, TextCatalog text)
     {
-        if (s.UseLayeredBfs) return "No route found in the layered search.";
-        var lines = new List<string> { s.BudgetReached ? "State limit reached · incomplete" : "No route found" };
-        if (s.LaunchVisited != 0) lines.Add($"Alignment    {s.LaunchVisited:N0} states");
-        lines.Add($"First pass   {s.FirstPassVisited:N0} states");
+        if (s.UseLayeredBfs) return text["Failure.Layered"];
+        var lines = new List<string> { s.BudgetReached ? text["Failure.Limit"] : text["Failure.None"] };
+        if (s.LaunchVisited != 0) lines.Add(text.Format("Failure.Align", s.LaunchVisited));
+        lines.Add(text.Format("Failure.First", s.FirstPassVisited));
         if (s.RetryPrecision || s.RetryMultiState)
         {
-            string label = s.RetryMultiState ? "Multi-state" : "Fine retry ";
-            lines.Add(s.Retried ? $"{label}  {s.RetryVisited:N0} states" : $"{label}  not started");
+            string label = s.RetryMultiState ? text["Params.Multi"] : text["Failure.Fine"];
+            lines.Add(s.Retried ? text.Format("Failure.Retry", label, s.RetryVisited) : text.Format("Failure.NotStarted", label));
         }
 
         string hint = s.MissedLaunchColumn
-            ? "An approach missed the required XA. If the game supports A/D, try Setup only."
+            ? text["Failure.XA"]
             : s.BudgetReached && !s.Retried && s.RetryPrecision && s.FirstPassVisited > 0
-            ? "In Parameters, set a lower first pass limit to leave room for a retry."
+            ? text["Failure.Reserve"]
             : s.BudgetReached
-            ? "Check the state limits in Parameters."
+            ? text["Failure.Parameter"]
             : Current(s) == SearchPreset.Standard && !s.CollisionMap.HasVines && s.StartingVSpeed == 0
-            ? "For Float32 games, try Precision to check launch heights. Disable A/D if unsupported."
-            : "Check the endpoints and physics settings.";
+            ? text["Failure.Precision"]
+            : text["Failure.Check"];
         return string.Join("\n", lines) + "\n\n" + hint;
     }
 
@@ -130,11 +133,11 @@ internal static class SearchSetup
     public static string Advice(Search s)
     {
         if (s.CollisionMap.HasVines && !s.RetryMultiState && Cycling(s))
-            return "Vines + apples can be slow.";
+            return T("Advice.Apple");
         if (s.CollisionMap.HasVines && s.RetryMultiState && (!s.UseFloat32 || !s.UseJtoolPhysics))
-            return "Check Jtool vine settings.";
+            return T("Advice.Jtool");
         if (s.CollisionMap.HasVines && Current(s) == SearchPreset.Standard)
-            return "Does this map use sticky vines?";
+            return T("Advice.Vine");
         return "";
     }
 }

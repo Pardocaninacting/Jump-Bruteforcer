@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -17,7 +16,8 @@ internal static class FrameDrawing
     public static readonly Brush Background = Color(0x101719), Surface = Color(0x282b2c), Grid = Color(0x263335),
         Ink = Color(0xf7f5de), Muted = Color(0xadb6b6), Amber = Color(0xffba54), Mint = Color(0x73f7c3),
         Blue = Color(0x85ceff), Coral = Color(0xff9268), Goal = Color(0xffe1a0), Band = Color(0x334c45);
-    private static readonly Typeface Typeface = new("Consolas");
+    private static readonly Typeface Typeface =
+        new(UiFonts.Numeric, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     public static Pen Pen(Brush brush, double width = 1, bool dashed = false)
     {
@@ -36,7 +36,7 @@ internal static class FrameDrawing
     public static void Text(this DrawingContext dc, string text, double x, double y, Brush color,
         double dpi, TextAlignment alignment = TextAlignment.Left, double size = 12)
     {
-        var label = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        var label = new FormattedText(text, UiText.Instance.Language.GetSpecificCulture(), FlowDirection.LeftToRight,
             Typeface, size, color, dpi) { TextAlignment = alignment };
         dc.DrawText(label, new Point(x, y - label.Height * .5));
     }

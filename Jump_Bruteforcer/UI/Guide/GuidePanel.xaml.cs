@@ -21,6 +21,8 @@ public partial class GuidePanel : UserControl
     {
         InitializeComponent();
         DataContext = null;
+        Loaded += (_, _) => UiText.Instance.Changed += RefreshLanguage;
+        Unloaded += (_, _) => UiText.Instance.Changed -= RefreshLanguage;
     }
 
     internal void Open(string? id)
@@ -47,7 +49,11 @@ public partial class GuidePanel : UserControl
     private void Language_Click(object sender, RoutedEventArgs e)
     {
         GuideCatalog.UseChinese = sender == Chinese;
-        SetLanguage(topic);
+    }
+
+    private void RefreshLanguage()
+    {
+        if (IsVisible) SetLanguage(topic);
     }
 
     private void Query_Changed(object sender, TextChangedEventArgs e) => Display(Query.Text.Length == 0 ? topic : null);

@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Jump_Bruteforcer.Precision;
 using System.Globalization;
 using System.Windows;
@@ -17,7 +18,9 @@ internal sealed class FrameTrack
     private readonly byte? appleStart;
     internal byte? AppleTick => appleStart is byte start ? AppleClock.At(start, Math.Max(0, Frame - 1)) : null;
     public (float Min, float Max) RestBand { get; }
-    public string Label { get; }
+    private readonly string label;
+    private readonly SolutionCandidate? candidate;
+    public string Label => candidate?.FormatLabel(Current) ?? label;
     public string ReferenceLabel { get; } = "";
     public int Count => inputs.Count;
     public int Frame { get; private set; }
@@ -46,8 +49,9 @@ internal sealed class FrameTrack
     }
 
     internal FrameTrack(SolutionCandidate route)
-        : this(route.Inputs, route.Points, route.Label)
+        : this(route.Inputs, route.Points, "")
     {
+        candidate = route;
         Physics = route.Physics;
         appleStart = route.AppleStart;
         ReferenceLabel = $"#{route.Index}  {route.Frames}f" + (route.FrameDelta > 0 ? $" (+{route.FrameDelta}f)" : "");
@@ -64,10 +68,10 @@ internal sealed class FrameTrack
     internal FrameTrack(IReadOnlyList<Input> keys, IList<Point> points, string label)
     {
         if (keys.Count + 1 != points.Count)
-            throw new ArgumentException("Each input must have a matching end position.");
+            throw InvalidArgument("Error.Inputs");
         inputs = keys;
         Points = points;
-        Label = label;
+        this.label = label;
         Lanes = keys.Any(k => (k & (NudgeLeft | NudgeRight)) != 0)
             ? new[] { Left, Right, Jump, Input.Release, NudgeLeft, NudgeRight }
             : new[] { Left, Right, Jump, Input.Release };

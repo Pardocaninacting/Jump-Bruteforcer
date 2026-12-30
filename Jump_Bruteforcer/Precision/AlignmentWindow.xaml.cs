@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -19,7 +20,21 @@ public partial class AlignmentWindow : Window
 
     private readonly CollisionMap map;
     private CancellationTokenSource? running;
-    private string timings = "", macro = "";
+    private string macro = "";
+    private Func<string>? timings, statusText;
+
+    private void SetStatus(Func<string> message)
+    {
+        statusText = message;
+        Status.Text = message();
+    }
+
+    private void RefreshLanguage()
+    {
+        if (!ParseY(StartBox.Text, TargetBox.Text, out _, out _)) Actual.Text = T("Align.Decimal");
+        if (statusText != null) Status.Text = statusText();
+        Timing.Items.Refresh();
+    }
     private FrameTrack? track;
 
     internal AlignmentWindow(CollisionMap map, int x, double start)
@@ -30,7 +45,12 @@ public partial class AlignmentWindow : Window
         XBox.Text = x.ToString(CultureInfo.InvariantCulture);
         StartBox.Text = CoordinateText.Exact(start);
         Loaded += (_, _) => TargetBox.Focus();
-        Closed += (_, _) => running?.Cancel();
+        UiText.Instance.Changed += RefreshLanguage;
+        Closed += (_, _) =>
+        {
+            UiText.Instance.Changed -= RefreshLanguage;
+            running?.Cancel();
+        };
     }
 
     internal static bool ParseY(string startText, string targetText, out float start, out float target)
@@ -51,15 +71,16 @@ public partial class AlignmentWindow : Window
         bool valid = ParseY(StartBox.Text, TargetBox.Text, out float start, out float target);
         Actual.Text = valid
             ? $"Float32     {AlignmentSolver.FormatY(start)}  →  {AlignmentSolver.FormatY(target)}"
-            : "Use a decimal point. A target below 1 is added to the integer part of the start Y.";
+            : T("Align.Decimal");
         SolveButton.IsEnabled = valid && int.TryParse(XBox.Text, out _);
-        Status.Text = "Enter a known start Y and an exact target on the same floor.";
+        SetStatus(() => T("Align.Prompt"));
         Timing.ItemsSource = null;
         track = null;
         InspectButton.IsEnabled = false;
         Notation.Clear();
         CopySteps.IsEnabled = CopyMacro.IsEnabled = false;
-        timings = macro = "";
+        timings = null;
+        macro = "";
     }
 
     private async void Solve_Click(object sender, RoutedEventArgs e)
@@ -75,7 +96,7 @@ public partial class AlignmentWindow : Window
         var progress = new Progress<AlignmentProgress>(p =>
         {
             if (running == request && !request.IsCancellationRequested)
-                Status.Text = $"Trying {p.Presses} jumps    ·    {p.Explored:N0} launch heights explored";
+                SetStatus(() => T("Align.Progress", p.Presses, p.Explored));
         });
         try
         {
@@ -84,28 +105,31 @@ public partial class AlignmentWindow : Window
             request.Token.ThrowIfCancellationRequested();
             if (result == null)
             {
-                Status.Text = "No route with these settings.";
+                SetStatus(() => T("Align.Failure"));
                 return;
             }
-            string unit = result.Jumps.Count == 1 ? "jump" : "jumps";
-            Status.Text = result.Jumps.Count == 0 ? "Already at the exact target." :
-                $"{result.Jumps.Count} {unit}    ·    {result.Inputs.Count} frames to rest    ·    Verified";
+            string Unit() => result.Jumps.Count == 1 ? T("Align.JumpOne") : T("Align.JumpMany");
+            SetStatus(() => result.Jumps.Count == 0 ? T("Align.Already") :
+                T("Align.Success", result.Jumps.Count, Unit(), result.Inputs.Count));
             Timing.ItemsSource = result.Jumps;
             Notation.Text = result.Notation(restOnly);
             track = new FrameTrack(result, x, new AlignmentColumn(map, x, start, target), Notation.Text);
             InspectButton.IsEnabled = true;
             macro = SearchOutput.GetMacro(result.Inputs);
-            var text = new StringBuilder()
-                .AppendLine($"X={x}   Y={AlignmentSolver.FormatY(start)} → {AlignmentSolver.FormatY(target)}")
-                .AppendLine(Notation.Text).AppendLine("Jump\tLaunch\tPress\tRelease\tEnd\tY");
-            foreach (var j in result.Jumps)
-                text.AppendLine($"{j.Number}\t{j.Kind}\t{j.Press}\t{j.Release}\t{j.End}\t{j.ExactEndY}");
-            timings = text.ToString();
+            timings = () =>
+            {
+                var text = new StringBuilder()
+                    .AppendLine($"X={x}   Y={AlignmentSolver.FormatY(start)} → {AlignmentSolver.FormatY(target)}")
+                    .AppendLine(Notation.Text).AppendLine(T("Align.Table"));
+                foreach (var j in result.Jumps)
+                    text.AppendLine($"{j.Number}\t{j.DisplayKind}\t{j.Press}\t{j.Release}\t{j.End}\t{j.ExactEndY}");
+                return text.ToString();
+            };
             CopySteps.IsEnabled = true;
             CopyMacro.IsEnabled = macro.Length > 0;
         }
-        catch (OperationCanceledException) { Status.Text = "Search canceled."; }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        catch (OperationCanceledException) { SetStatus(() => T("Align.Cancel")); }
+        catch (Exception ex) { SetStatus(() => ErrorText(ex)); }
         finally
         {
             running = null;
@@ -124,10 +148,10 @@ public partial class AlignmentWindow : Window
 
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(sender == CopyMacro ? macro : timings); }
+        try { Clipboard.SetText(sender == CopyMacro ? macro : timings!()); }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            MessageBox.Show(this, "The clipboard is busy. Please try again.");
+            MessageBox.Show(this, T("Align.Clipboard"));
         }
     }
 }

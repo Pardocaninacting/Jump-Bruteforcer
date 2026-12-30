@@ -1,3 +1,5 @@
+using static Jump_Bruteforcer.UI.UiText;
+
 namespace Jump_Bruteforcer.Precision;
 
 /// <summary>
@@ -13,11 +15,11 @@ internal sealed class AlignmentColumn
     public AlignmentColumn(CollisionMap map, int x, float start, float target)
     {
         if ((uint)x >= Map.WIDTH)
-            throw new ArgumentException($"X must be between 0 and {Map.WIDTH - 1}.");
+            throw InvalidArgument("Error.X", Map.WIDTH - 1);
         if (!InBounds(start) || !InBounds(target))
-            throw new ArgumentException("Enter finite Y coordinates inside the map.");
+            throw InvalidArgument("Error.Y");
         if (MathF.Round(start) != MathF.Round(target))
-            throw new ArgumentException("Start and target must be on the same floor.");
+            throw InvalidArgument("Error.Floor");
 
         for (int i = 0; i < rows.Length; i++)
             // This standalone column solver has no start clock. Only certify
@@ -26,7 +28,7 @@ internal sealed class AlignmentColumn
 
         int floor = (int)MathF.Round(start);
         if (floor + 1 >= rows.Length || !Solid(floor + 1) || Solid(floor))
-            throw new ArgumentException("Select a free position directly above a solid block.");
+            throw InvalidArgument("Error.Block");
 
         // Reject mechanics this vertical model cannot simulate. An uninterrupted
         // wall thicker than the greatest upward step isolates the area above it.
@@ -42,10 +44,10 @@ internal sealed class AlignmentColumn
             var vines = map.GetVineDistances(x, row);
             if ((rows[row] & ~Stop) != 0 || vines.Left(true) != VineDistance.FAR ||
                 vines.Right(true) != VineDistance.FAR)
-                throw new ArgumentException($"Unsupported object at Y={row}. Use a column without water, platforms, vines or gravity switches.");
+                throw InvalidArgument("Error.Object", row);
         }
         if (!Stable(start) || !Stable(target))
-            throw new ArgumentException("Both Y values must be at rest. Check the floor and the exact fractional offsets.");
+            throw InvalidArgument("Error.Rest");
     }
 
     private static bool InBounds(float y) => y >= 0 && y <= Map.HEIGHT - 1;

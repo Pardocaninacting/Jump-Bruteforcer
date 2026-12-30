@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using Jump_Bruteforcer.UI;
 using System.Windows;
 using System.Windows.Controls;
@@ -30,7 +31,7 @@ public partial class MainWindow
         RefreshSetup();
     }
 
-    private void RefreshSetup()
+    private void RefreshSetup(bool keepEdits = false)
     {
         if (updatingPreset) return;
         updatingPreset = true;
@@ -47,9 +48,9 @@ public partial class MainWindow
         finally { updatingPreset = false; }
 
         var budget = SearchSetup.Budget(search);
-        BudgetLabel.Text = budget == null ? "No state limit" :
-            SearchSetup.Count(budget.Value) + (search.CollectEqualSolutions ? " primary" : " states");
-        PhysicsLabel.Text = (search.UseJtoolPhysics ? "Jtool GMS" : "Legacy") +
+        BudgetLabel.Text = budget == null ? T("Setup.Unlimited") :
+            SearchSetup.Count(budget.Value) + (search.CollectEqualSolutions ? T("Setup.Primary") : T("Setup.States"));
+        PhysicsLabel.Text = (search.UseJtoolPhysics ? "Jtool GMS" : T("Setup.Legacy")) +
             (search.UseFloat32 ? "  ·  Float32" : "  ·  Double");
         StrategyLabel.Text = SearchSetup.Summary(search);
         if (autoMode) RefreshAutoSummary();
@@ -57,27 +58,28 @@ public partial class MainWindow
         AdvicePanel.Visibility = busy || Advice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         NoRetry.IsChecked = !search.RetryPrecision && !search.RetryMultiState;
         UpdateOptionHints();
-        StrategyNote.Text = search.CollisionMap.HasVines ? "Launch alignment is unavailable on vine maps." :
-            search.UseLayeredBfs ? "Minimizing frames adds a search and disables alignment and retries." :
-            search.CollectEqualSolutions ? "Extra routes take longer. Alignment and multi-state retry are off." :
-            !search.CanAlignLaunch ? "Align Y requires Float32, zero initial speed and one A* route." :
-            search.AllowNudge && search.SetupOnly ? "A/D is allowed only to reach the launch X." :
-            "Align Y scans for a precise straight jump.";
-        string limit = budget.HasValue ? $"{SearchSetup.Count(budget.Value)} states" : "No state limit";
-        NoRetry.Content = "Single pass  ·  " + (search.Tuning.SingleLimit == 0 || search.UseLayeredBfs
-            ? "No state limit" : SearchSetup.Count(search.Tuning.SingleLimit) + " states");
-        PrecisionRetry.Content = $"Fine retry  ·  {search.Tuning.Precision.Label}  ·  {SearchSetup.Count(search.PrecisionBudget)} states";
-        MultiRetry.Content = $"Multi-state retry  ·  {SearchSetup.Count(search.MultiStateBudget)} states";
-        string when = search.FirstLimit > 0 ? $"after {SearchSetup.Count(search.FirstLimit)} states or exhaustion" : "on exhaustion";
-        RetryNote.Text = search.UseLayeredBfs ? "Turn off Minimize frames to use a retry." :
-            search.RetryMultiState ? $"Retry {when}. Up to {search.Tuning.Slots} states per key. May use several GB." :
-            search.RetryPrecision ? $"Retry {when}. Both passes share {limit}." :
-            SearchSetup.Cycling(search) ? $"A* can revisit a state at 30 apple ticks. {limit}." :
-            "Edit the state limit, grid and weight in Parameters.";
+        StrategyNote.Text = search.CollisionMap.HasVines ? T("Strategy.Vines") :
+            search.UseLayeredBfs ? T("Strategy.Layered") :
+            search.CollectEqualSolutions ? T("Strategy.Many") :
+            !search.CanAlignLaunch ? T("Strategy.AlignNeeds") :
+            search.AllowNudge && search.SetupOnly ? T("Strategy.Approach") :
+            T("Strategy.Scan");
+        string limit = budget.HasValue ? T("Setup.Count", SearchSetup.Count(budget.Value)) : T("Setup.Unlimited");
+        NoRetry.Content = T("Retry.Once") + (search.Tuning.SingleLimit == 0 || search.UseLayeredBfs
+            ? T("Setup.Unlimited") : SearchSetup.Count(search.Tuning.SingleLimit) + T("Setup.States"));
+        PrecisionRetry.Content = T("Retry.FineLimit", search.Tuning.Precision.Label, SearchSetup.Count(search.PrecisionBudget));
+        MultiRetry.Content = T("Retry.MultiLimit", SearchSetup.Count(search.MultiStateBudget));
+        string when = search.FirstLimit > 0 ? T("Retry.After", SearchSetup.Count(search.FirstLimit)) : T("Retry.Empty");
+        RetryNote.Text = search.UseLayeredBfs ? T("Retry.NoLayered") :
+            search.RetryMultiState ? T("Retry.Slots", when, search.Tuning.Slots) :
+            search.RetryPrecision ? T("Retry.Total", when, limit) :
+            SearchSetup.Cycling(search) ? T("Retry.Apple", limit) :
+            T("Retry.Hint");
         string Step(StateGrid grid) => FormattableString.Invariant($"{1d / grid.Y:0.####} / {1d / grid.VY:0.####}");
-        GridHint.Text = $"Y / VY step    {Step(search.Tuning.Primary)}" +
+        GridHint.Text = T("Params.Step", Step(search.Tuning.Primary)) +
             (search.RetryPrecision || search.RetryMultiState ? $"    →    {Step(search.RetryGrid)}" : "");
-        if (!autoMode) SyncParameters();
+        if (keepEdits) RefreshParameterHints();
+        else if (!autoMode) SyncParameters();
     }
 
     private void NoRetry_Click(object sender, RoutedEventArgs e)
@@ -149,7 +151,7 @@ public partial class MainWindow
         SolutionHint.Visibility = !compact && !hasResults ? Visibility.Visible : Visibility.Collapsed;
         RoutePicker.Visibility = !compact && hasResults && search.Candidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         CompactResult.Visibility = link ? Visibility.Visible : Visibility.Collapsed;
-        CompactResult.Content = search.Candidates.Count > 0 ? "View route inputs" : "View search details";
+        CompactResult.Content = search.Candidates.Count > 0 ? T("Result.ShowInputs") : T("Result.ShowDetails");
     }
 
     private void ExpandResult_Click(object sender, RoutedEventArgs e) => ExpandSolution(!expandedResult);
@@ -164,10 +166,13 @@ public partial class MainWindow
         LayoutResult();
     }
 
-    private void ShowProgress(string phase, int visited)
+    private (SearchPhase Phase, int Visited)? progress;
+
+    private void ShowProgress(SearchPhase phase, int visited)
     {
-        PhaseLabel.Text = phase;
-        PhaseLabel.ToolTip = phase;
+        progress = (phase, visited);
+        PhaseLabel.Text = phase.Label(Current);
+        PhaseLabel.ToolTip = PhaseLabel.Text;
         int? limit = autoMode ? autoPolicy.Total : SearchSetup.Budget(search);
         // Alternative runs have their own budgets. Do not show primary usage for them.
         bool bounded = limit.HasValue && !search.CollectEqualSolutions;
@@ -176,24 +181,24 @@ public partial class MainWindow
         if (bounded)
         {
             BudgetFill.ScaleX = Math.Clamp((double)visited / limit!.Value, 0, 1);
-            BudgetUsed.Text = $"{BudgetFill.ScaleX:P0} of budget";
+            BudgetUsed.Text = T("Progress.Percent", BudgetFill.ScaleX);
         }
-        if (autoMode) ProgressNote.Text = phase.Contains("Sections", StringComparison.Ordinal)
-            ? "Linking platforms with the remaining budget. Shift+F5 stops the search."
-            : $"{visited:N0} states across all passes. Stop with Shift+F5.";
-        else if (phase == "A* · apple timing")
+        if (autoMode) ProgressNote.Text = phase.Stage == "Sections"
+            ? T("Progress.SectionNote")
+            : T("Progress.Count", visited);
+        else if (phase.Key == "Progress.Apple")
         {
-            string note = limit.HasValue ? "" : " This phase has no state limit.";
-            if (!limit.HasValue && search.CollisionMap.HasVines) note += " Cancel to try XA maze.";
-            ProgressNote.Text = "Checking arrival times across 30 apple ticks." + note;
+            string note = limit.HasValue ? "" : T("Progress.NoLimit");
+            if (!limit.HasValue && search.CollisionMap.HasVines) note += T("Progress.TryMaze");
+            ProgressNote.Text = T("Progress.AppleNote") + note;
         }
-        else if (search.FirstLimit > 0 && phase == "A* search")
-            ProgressNote.Text = $"First pass. Retry after {SearchSetup.Count(search.FirstLimit)} states or when the queue is empty.";
+        else if (search.FirstLimit > 0 && phase.Key == "Progress.AStar")
+            ProgressNote.Text = T("Progress.First", SearchSetup.Count(search.FirstLimit));
         else if (bounded)
-            ProgressNote.Text = $"{visited:N0} of {limit:N0} states used.";
+            ProgressNote.Text = T("Progress.Used", visited, limit);
         else if (search.CollectEqualSolutions)
-            ProgressNote.Text = "The node count shows the current pass. Each additional route is checked separately.";
+            ProgressNote.Text = T("Progress.Other");
         else
-            ProgressNote.Text = "The search continues until a route is found or the queue is empty.";
+            ProgressNote.Text = T("Progress.Until");
     }
 }

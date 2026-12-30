@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using static Jump_Bruteforcer.UI.UiText;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using static System.Net.Mime.MediaTypeNames;
 
@@ -15,7 +16,7 @@ namespace Jump_Bruteforcer
             {
                 ".cmap" or ".jmap" => new Map(parseJmap(text)),
                 ".txt" => new Map(parseTxt(text)),
-                _ => throw new Exception($"Unrecognized map file extension: {extension}")
+                _ => throw new Exception(T("Error.Extension", extension))
             };
 
         }
@@ -39,7 +40,7 @@ namespace Jump_Bruteforcer
                 string[] Parameters = Lines[i].Split(',');
                 if (Parameters.Length < MinParams)
                 {
-                    throw new Exception($"Expected {MinParams} parameters, found {Parameters.Length} (Line {i + 1})");
+                    throw new Exception(T("Error.MapLine", MinParams, Parameters.Length, i + 1));
                 }
                 string name = Regex.Replace(Parameters[0].ToLower(), "^obj", "");
                 ObjectType o = ObjectNames.GetValueOrDefault(name);

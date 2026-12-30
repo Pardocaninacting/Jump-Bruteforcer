@@ -1,3 +1,4 @@
+using static Jump_Bruteforcer.UI.UiText;
 using System.Windows;
 using System.Windows.Controls;
 using Jump_Bruteforcer.UI;
@@ -27,14 +28,14 @@ public partial class MainWindow
     {
         bool align = !search.CollisionMap.HasVines && search.StartingVSpeed == 0 && autoPolicy.FloatFallback;
         bool nudge = align && autoPolicy.SetupNudge && !search.CollisionMap.HasApples;
-        PhysicsLabel.Text = autoPolicy.FloatOnly ? "Float32 only" : autoPolicy.FloatFallback ? "Double → Float32 fallback" : "Double only";
+        PhysicsLabel.Text = autoPolicy.FloatOnly ? T("Auto.Float") : autoPolicy.FloatFallback ? T("Auto.PreferDouble") : T("Auto.Double");
         BudgetLabel.Text = SearchSetup.Count(autoPolicy.Total) + (autoPolicy.Replan
-            ? " + " + SearchSetup.Count(autoPolicy.ReplanLimit) : " max");
+            ? " + " + SearchSetup.Count(autoPolicy.ReplanLimit) : T("Auto.Max"));
         string? blocked = SectionRestriction();
-        StrategyLabel.Text = $"Up to {(blocked == null ? 7 : 6)} passes  ·  " + (nudge ? "A/D for setup only" : "A/D off") +
-            (align ? "  ·  Align Y" : "");
+        StrategyLabel.Text = T("Auto.Steps", blocked == null ? 7 : 6) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
+            (align ? T("Auto.Align") : "");
         AutoSectionsNote.Text = blocked ??
-            "If a precision course is detected, try a Double route between platforms. Replay the full route from Start.";
+            T("Auto.SectionNote");
         AutoScaleNotes();
     }
 
@@ -42,46 +43,46 @@ public partial class MainWindow
     private string? SectionRestriction()
     {
         var map = search.CollisionMap;
-        if (autoPolicy.FloatOnly) return "Skipped. Sections needs Double. Choose fallback or Double only.";
-        if (search.StartingVSpeed != 0) return "Skipped. Start on solid ground with zero vertical speed.";
+        if (autoPolicy.FloatOnly) return T("Auto.NeedDouble");
+        if (search.StartingVSpeed != 0) return T("Auto.NeedRest");
         if (map.HasApples || map.HasVines || map.Platforms.Count > 0)
-            return "Skipped on maps with apples, vines or one-way platforms.";
-        if (mapA == null) return "For static rooms with precise landings. Start on solid ground and target a warp.";
-        if (!map.onWarp(search.GoalX, search.GoalY)) return "Skipped. Place the goal on a warp to try Sections.";
+            return T("Auto.Unsupported");
+        if (mapA == null) return T("Auto.Static");
+        if (!map.onWarp(search.GoalX, search.GoalY)) return T("Auto.NeedWarp");
         if ((uint)search.StartX >= Map.WIDTH || !(search.StartY >= 0 && search.StartY < Map.HEIGHT)
             || (map.GetCollisionTypes(search.StartX, search.StartY + 1, false) & CollisionType.Solid) == 0)
-            return "Skipped. Start on solid ground to try Sections.";
+            return T("Auto.NeedSolid");
         return null;
     }
 
     private void AutoScaleNotes()
     {
-        AutoTotal.Text = SearchSetup.Count(autoPolicy.Total) + " max";
-        AutoWeightLabel.Text = autoPolicy.FloatFallback ? "Precision" : "Double";
-        AutoFineLabel.Text = autoPolicy.FloatOnly ? "Fine Float32" : "Fine Double";
-        System.Windows.Automation.AutomationProperties.SetName(AutoFine, AutoFineLabel.Text + " state limit");
-        string? reason = !autoPolicy.FloatFallback ? "Choose a Float32 mode for launch alignment and A/D." :
-            search.CollisionMap.HasVines ? "Launch alignment and A/D are unavailable on vine maps." :
-            search.StartingVSpeed != 0 ? "Set initial vertical speed to zero for alignment and A/D." :
-            search.CollisionMap.HasApples ? "Setup nudges are unavailable on apple maps." : null;
+        AutoTotal.Text = SearchSetup.Count(autoPolicy.Total) + T("Auto.Max");
+        AutoWeightLabel.Text = autoPolicy.FloatFallback ? T("Preset.Precision") : "Double";
+        AutoFineLabel.Text = autoPolicy.FloatOnly ? T("Pass.FineFloat") : T("Auto.FineDouble");
+        System.Windows.Automation.AutomationProperties.SetName(AutoFine, AutoFineLabel.Text + T("Auto.LimitSuffix"));
+        string? reason = !autoPolicy.FloatFallback ? T("Auto.NeedFloat") :
+            search.CollisionMap.HasVines ? T("Auto.Vines") :
+            search.StartingVSpeed != 0 ? T("Auto.Speed") :
+            search.CollisionMap.HasApples ? T("Auto.Apples") : null;
         AutoNudge.IsEnabled = reason == null;
         AutoNudge.IsChecked = AutoNudge.IsEnabled && autoPolicy.SetupNudge;
-        AutoNudge.ToolTip = reason ?? "Allow one-pixel A/D taps only to reach a detected launch column in step 04.";
-        AutoPhysicsNote.Text = (autoPolicy.FloatOnly ? "All steps use Float32. " :
-            autoPolicy.FloatFallback ? "Only step 04 uses Float32. " : "All steps use Double. ") +
-            (reason ?? "Disable A/D if your game has no d-trick.");
+        AutoNudge.ToolTip = reason ?? T("Auto.SetupTip");
+        AutoPhysicsNote.Text = (autoPolicy.FloatOnly ? T("Auto.AllFloat") :
+            autoPolicy.FloatFallback ? T("Auto.OneFloat") : T("Auto.AllDouble")) +
+            (reason ?? T("Auto.NoDT"));
         GuidePanel.SetTopic(AutoRefine, AutoRefine.SelectedIndex switch
         {
             1 => "replan", 2 => "fixed", 3 => "raw", _ => "shorten"
         });
         AutoRefineNote.Text = AutoRefine.SelectedIndex switch
         {
-            1 => "Also search for shortcuts around long turns. This uses a separate state budget.",
-            2 => "Reduce key changes and keep the frame count. The path can still change.",
-            3 => "Keep the first solution with ordinary input simplification. Skip extra edits.",
+            1 => T("Auto.ReplanNote"),
+            2 => T("Auto.FixedNote"),
+            3 => T("Auto.RawNote"),
             _ => search.CollisionMap.HasApples
-                ? "Reduce key changes and frames. Keep valid apple start ticks."
-                : "Reduce key changes, then try to save frames without adding actions."
+                ? T("Auto.AppleNote")
+                : T("Auto.ShortNote")
         };
     }
 
@@ -92,14 +93,19 @@ public partial class MainWindow
         bool tuning = !autoMode && TuningTab.IsChecked == true;
         SettingsScroll.Visibility = !autoMode && !tuning ? Visibility.Visible : Visibility.Collapsed;
         TuningScroll.Visibility = tuning ? Visibility.Visible : Visibility.Collapsed;
-        ResetOptions.Content = tuning ? "Defaults" : "Reset";
-        ResetOptions.ToolTip = autoMode ? "Restore Auto settings." :
-            tuning ? "Restore numeric defaults." : "Restore Standard options.";
+        RefreshResetButton(tuning);
         if (autoMode)
         {
             LoadAutoLimits();
             RefreshAutoSummary();
         }
+    }
+
+    private void RefreshResetButton(bool tuning)
+    {
+        ResetOptions.Content = tuning ? T("Params.Defaults") : T("Setup.Reset");
+        ResetOptions.ToolTip = autoMode ? T("Auto.ResetTip") :
+            tuning ? T("Params.ResetAll") : T("Setup.ResetTip");
     }
 
     private void LoadAutoLimits()
@@ -142,7 +148,7 @@ public partial class MainWindow
         int extra = autoPolicy.ReplanLimit;
         if (replan && (!SearchSetup.TryNumber(AutoReplanLimit.Text, true, out extra) || extra <= 0))
         {
-            MarkError(AutoReplanLimit, "Give replanning a positive state limit.");
+            MarkError(AutoReplanLimit, T("Error.Replan"));
             return;
         }
         var fields = AutoFields;
@@ -152,12 +158,12 @@ public partial class MainWindow
         {
             if (!SearchSetup.TryNumber(fields[i].Text, true, out v[i]) || v[i] <= 0)
             {
-                MarkError(fields[i], "Each limit needs a positive state count.");
+                MarkError(fields[i], T("Error.Count"));
                 return;
             }
             if ((total += v[i]) > int.MaxValue)
             {
-                MarkError(fields[i], "Keep the combined limit under 2,147,483,648.");
+                MarkError(fields[i], T("Error.Sum"));
                 return;
             }
         }

@@ -47,39 +47,45 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border x:Name="Toolbar" Style="{StaticResource Section}" Padding="16,8">
+        <Border SizeChanged="Toolbar_SizeChanged" Style="{StaticResource Section}" Padding="16,8">
             <DockPanel>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <Button Content="Batch solve…" ui:GuidePanel.Topic="batch" Click="BruteforceProjectButton_Click"
-                            ToolTip="Select GM82 room folders and export each successful route."/>
+                <ComboBox x:Name="LanguagePicker" DockPanel.Dock="Right" Margin="8,0,0,0" Width="104" VerticalAlignment="Center" Height="36"
+                          SelectedIndex="{Binding Index, Source={x:Static ui:UiText.Instance}, Mode=TwoWay}"
+                          ToolTip="{ui:Tr Language.Title}" AutomationProperties.Name="{ui:Tr Language.Title}">
+                    <ComboBoxItem Content="English"/>
+                    <ComboBoxItem Content="简体中文"/>
+                </ComboBox>
+                <StackPanel x:Name="Toolbar" Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="{ui:Tr Batch.Open}" ui:GuidePanel.Topic="batch" Click="BruteforceProjectButton_Click"
+                            ToolTip="{ui:Tr Batch.OpenTip}"/>
                     <Button x:Name="AlignmentButton" ui:GuidePanel.Topic="align" Click="OpenAlignment_Click" Margin="8,0,0,0" IsEnabled="False"
-                            ToolTip="Find the fewest jumps to land at an exact Y on this map.">
+                            ToolTip="{ui:Tr Align.OpenTip}">
                         <StackPanel Orientation="Horizontal">
                             <Path Stroke="{StaticResource Accent}" StrokeThickness="1.5" VerticalAlignment="Center"
                                   Data="M1,2 H15 M1,16 H15 M8,5 V13 M5,8 L8,5 L11,8 M5,10 L8,13 L11,10"/>
-                            <TextBlock Margin="8,0,0,0" Text="Precise Y alignment…"/>
+                            <TextBlock Margin="8,0,0,0" Text="{ui:Tr Align.Open}"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="GuideButton" ui:GuidePanel.Topic="help" Margin="8,0,0,0" Click="GuideButton_Click" AutomationProperties.Name="Solver guide"
-                            AutomationProperties.AcceleratorKey="F1" ToolTip="Open or close the guide. Focus an option and press F1 for help.&#10;按 F1 查看当前设置的中文说明。">
+                    <Button x:Name="GuideButton" ui:GuidePanel.Topic="help" Margin="8,0,0,0" Click="GuideButton_Click" AutomationProperties.Name="{ui:Tr Guide.Title}"
+                            AutomationProperties.AcceleratorKey="F1" ToolTip="{ui:Tr Guide.Tip}">
                         <StackPanel Orientation="Horizontal">
                             <Path Stroke="{StaticResource Accent}" StrokeThickness="1.4" VerticalAlignment="Center"
                                   Data="M0,1 Q4,-1 8,2 Q12,-1 16,1 V13 Q12,11 8,14 Q4,11 0,13 Z M8,2 V14"/>
-                            <TextBlock Margin="8,0,0,0" Text="Guide"/>
+                            <TextBlock Margin="8,0,0,0" Text="{ui:Tr Guide.Open}"/>
                             <TextBlock Margin="7,0,0,0" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Text="F1"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <ui:BrandLockup LogoSize="38" FontSize="19" Margin="0,0,20,0"/>
+                <ui:BrandLockup x:Name="HeaderBrand" LogoSize="38" FontSize="19" Margin="0,0,20,0"/>
                 <Border BorderBrush="{StaticResource Rule}" BorderThickness="1,0,0,0" Margin="0,2,18,2"/>
-                <Button Click="ButtonSelectJMap_Click" ui:GuidePanel.Topic="load" AutomationProperties.Name="Import map">
+                <Button IsEnabled="{Binding IsEnabled, ElementName=Toolbar}" Click="ButtonSelectJMap_Click" ui:GuidePanel.Topic="load" AutomationProperties.Name="{ui:Tr Map.Import}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M1,13 V2 H6 L8,4 H15 V6 M1,13 L4,7 H17 L14,13 Z"
                               Stroke="{StaticResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round" VerticalAlignment="Center"/>
-                        <TextBlock Margin="8,0,0,0" Text="Import map"/>
+                        <TextBlock Margin="8,0,0,0" Text="{ui:Tr Map.Import}"/>
                     </StackPanel>
                 </Button>
-                <TextBlock x:Name="FileName" Text="No map loaded" Style="{StaticResource Caption}"
+                <TextBlock x:Name="FileName" Text="{ui:Tr Map.Empty}" Style="{StaticResource Caption}"
                            Margin="12,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </DockPanel>
         </Border>
@@ -94,26 +100,26 @@
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Border Grid.Column="2" Background="{StaticResource Workspace}" Padding="3" CornerRadius="6">
                             <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="MapView" ToolTip="Show the collision map and selected route." Style="{StaticResource Segment}" Content="Map" IsChecked="True" Checked="Layer_Checked"/>
-                                <RadioButton x:Name="VisitsView" Style="{StaticResource Segment}" Content="Visits" Checked="Layer_Checked"
-                                             IsEnabled="False" ToolTip="Show the explored states."/>
-                                <RadioButton x:Name="HeuristicView" Style="{StaticResource Segment}" Content="Heuristic" Checked="Layer_Checked"
-                                             IsEnabled="False" ToolTip="Show the estimated distance to the goal."/>
+                                <RadioButton x:Name="MapView" ToolTip="{ui:Tr Map.ViewTip}" Style="{StaticResource Segment}" Content="{ui:Tr Map.View}" IsChecked="True" Checked="Layer_Checked"/>
+                                <RadioButton x:Name="VisitsView" Style="{StaticResource Segment}" Content="{ui:Tr Map.Visits}" Checked="Layer_Checked"
+                                             IsEnabled="False" ToolTip="{ui:Tr Map.VisitsTip}"/>
+                                <RadioButton x:Name="HeuristicView" Style="{StaticResource Segment}" Content="{ui:Tr Map.Heuristic}" Checked="Layer_Checked"
+                                             IsEnabled="False" ToolTip="{ui:Tr Map.HeuristicTip}"/>
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="ZoomTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed">
-                            <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom out · Wheel down"/>
+                            <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="{ui:Tr Map.ZoomOut}"/>
                             <TextBlock x:Name="ScaleLabel" FontFamily="{StaticResource Numeric}" Width="54" TextAlignment="Center"
-                                       VerticalAlignment="Center" ToolTip="Scroll to zoom · Middle drag to pan"/>
-                            <Button x:Name="ZoomIn" Content="+" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="Zoom in · Wheel up"/>
-                            <Button x:Name="FitMap" Content="Fit" Margin="6,0,0,0" Padding="9,0" Click="Fit_Click" ToolTip="Show the whole map"/>
+                                       VerticalAlignment="Center" ToolTip="{ui:Tr Map.ZoomTip}"/>
+                            <Button x:Name="ZoomIn" Content="+" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="{ui:Tr Map.ZoomIn}"/>
+                            <Button x:Name="FitMap" Content="{ui:Tr Map.Fit}" Margin="6,0,0,0" Padding="9,0" Click="Fit_Click" ToolTip="{ui:Tr Map.FitTip}"/>
                         </StackPanel>
                         <Grid x:Name="ReadoutArea" Height="34">
                             <StackPanel x:Name="ClickLegend" Orientation="Horizontal">
                                 <Ellipse Width="10" Height="10" Fill="{StaticResource StartColor}"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Left · Start" Margin="6,0,12,0"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Map.Left}" Margin="6,0,12,0"/>
                                 <Path Fill="{StaticResource GoalColor}" Data="M6,0 L12,6 L6,12 L0,6 Z" VerticalAlignment="Center"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="Right · Goal" Margin="6,0,0,0"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Map.Right}" Margin="6,0,0,0"/>
                             </StackPanel>
                             <Grid x:Name="Probe" Visibility="Collapsed" VerticalAlignment="Center">
                                 <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -132,7 +138,7 @@
                     </Grid>
                 </Border>
                 <ui:MapHost Grid.Row="1" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
-                        AutomationProperties.AutomationId="MapHost" AutomationProperties.Name="Map viewport" SizeChanged="MapResized" MouseWheel="MapWheel"
+                        AutomationProperties.AutomationId="MapHost" AutomationProperties.Name="{ui:Tr Map.Area}" SizeChanged="MapResized" MouseWheel="MapWheel"
                         MouseMove="MapMove" MouseLeave="MapLeave" MouseDown="MapDown" MouseUp="MapUp"
                         LostMouseCapture="EndMapInteraction" Focusable="True">
                     <Grid x:Name="MapLayers" Width="801" Height="609" Background="{StaticResource Inset}" Cursor="Cross"
@@ -170,11 +176,11 @@
                     <Path Fill="{StaticResource Brand}" HorizontalAlignment="Center"
                           Data="M0,16 L32,0 L32,32 Z M48,0 L64,32 L32,32 Z M96,16 L64,32 L64,0 Z
                                 M0,80 L32,64 L32,96 Z M48,96 L32,64 L64,64 Z M96,80 L64,96 L64,64 Z"/>
-                    <TextBlock Style="{StaticResource Heading}" FontSize="22" HorizontalAlignment="Center" Margin="0,16,0,6" Text="Open a map to begin"/>
-                    <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Center" Text="JMAP, CMAP or GM82 instances.txt"/>
+                    <TextBlock Style="{StaticResource Heading}" FontSize="22" HorizontalAlignment="Center" Margin="0,16,0,6" Text="{ui:Tr Map.Welcome}"/>
+                    <TextBlock Style="{StaticResource Caption}" HorizontalAlignment="Center" Text="{ui:Tr Map.Formats}"/>
                     <Button Style="{StaticResource Primary}" Margin="0,20,0,0" HorizontalAlignment="Center"
-                            Padding="24,6" Content="Import map" Click="ButtonSelectJMap_Click" ui:GuidePanel.Topic="load"/>
-                    <Button Content="Quick start  ·  快速上手  ·  F1" HorizontalAlignment="Center" Click="GuideLink_Click"
+                            Padding="24,6" Content="{ui:Tr Map.Import}" Click="ButtonSelectJMap_Click" ui:GuidePanel.Topic="load"/>
+                    <Button Content="{ui:Tr Guide.Quick}" HorizontalAlignment="Center" Click="GuideLink_Click"
                             ui:GuidePanel.Topic="start" Background="Transparent" BorderBrush="Transparent"
                             Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
                 </StackPanel>
@@ -197,55 +203,57 @@
                             <StackPanel>
                                 <DockPanel>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                        <TextBlock Style="{StaticResource Caption}" Text="Snap" Margin="0,0,12,0"/>
-                                        <CheckBox x:Name="SnapToFree" ui:GuidePanel.Topic="snap" Content="Start" IsChecked="True" Margin="0,0,14,0" Click="SnapOption_Click"
-                                                  ToolTip="Left-drag to the nearest free start within 32 px. Free points keep their exact Y."/>
-                                        <CheckBox x:Name="SnapGoal" ui:GuidePanel.Topic="snap" Content="Goal" IsChecked="True" Click="SnapOption_Click"
-                                                  ToolTip="Right-drag to the nearest free pixel or warp within 32 px. Goals use integer rows."/>
+                                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Route.Snap}" Margin="0,0,12,0"/>
+                                        <CheckBox x:Name="SnapToFree" ui:GuidePanel.Topic="snap" Content="{ui:Tr Route.Start}" IsChecked="True" Margin="0,0,14,0" Click="SnapOption_Click"
+                                                  ToolTip="{ui:Tr Route.SnapStart}"/>
+                                        <CheckBox x:Name="SnapGoal" ui:GuidePanel.Topic="snap" Content="{ui:Tr Route.Goal}" IsChecked="True" Click="SnapOption_Click"
+                                                  ToolTip="{ui:Tr Route.SnapGoal}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Route" Style="{StaticResource Heading}"/>
-                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="route" ToolTip="Explain route · F1" AutomationProperties.Name="Explain route"/>
+                                        <TextBlock Text="{ui:Tr Route.Title}" Style="{StaticResource Heading}"/>
+                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="route" ToolTip="{ui:Tr Route.Help}" AutomationProperties.Name="{ui:Tr Route.Explain}"/>
                                     </StackPanel>
                                 </DockPanel>
                                 <Grid Margin="0,4,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="61"/><ColumnDefinition Width="62"/><ColumnDefinition Width="34"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions><RowDefinition Height="20"/><RowDefinition Height="38"/><RowDefinition Height="38"/></Grid.RowDefinitions>
                                     <TextBlock Grid.Column="1" Text="X" Style="{StaticResource Caption}"/>
-                                    <TextBlock Grid.Column="2" Text="XA" ui:GuidePanel.Topic="xa" Style="{StaticResource Caption}" ToolTip="X mod 3. A wall or nudge can change horizontal alignment."/>
+                                    <TextBlock Grid.Column="2" Text="XA" ui:GuidePanel.Topic="xa" Style="{StaticResource Caption}" ToolTip="{ui:Tr Route.XATip}"/>
                                     <TextBlock Grid.Column="3" Text="Y" Style="{StaticResource Caption}"/>
                                     <StackPanel Grid.Row="1" Orientation="Horizontal">
                                         <Ellipse Fill="{StaticResource StartColor}" Width="9" Height="9" Margin="0,0,7,0"/>
-                                        <TextBlock Text="Start" Style="{StaticResource Caption}"/>
+                                        <TextBlock Text="{ui:Tr Route.Start}" Style="{StaticResource Caption}"/>
                                     </StackPanel>
-                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="StartXField" Text="{Binding StartX}" Margin="0,3,8,3" AutomationProperties.Name="Start X"/>
+                                    <!-- Keep numeric bindings independent of display language so a switch
+                                         does not overwrite a partial coordinate or clear a validation error. -->
+                                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="StartXField" Text="{Binding StartX, ConverterCulture=en-US}" Margin="0,3,8,3" AutomationProperties.Name="{ui:Tr Route.StartX}"/>
                                     <TextBlock Grid.Row="1" Grid.Column="2" x:Name="StartXA" ui:GuidePanel.Topic="xa" VerticalAlignment="Center" Margin="5,0,0,0"
                                                Foreground="{StaticResource StartColor}" FontFamily="{StaticResource Numeric}"
                                                Text="{Binding Text, ElementName=StartXField, Converter={StaticResource XAlignConverter}, Mode=OneWay}"
-                                               ToolTip="Starting X mod 3" AutomationProperties.Name="Start horizontal alignment"/>
-                                    <TextBox Grid.Row="1" Grid.Column="3" x:Name="StartYField" Text="{Binding StartY, Converter={StaticResource StartYConverter}}"
-                                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,3" AutomationProperties.Name="Start Y"/>
+                                               ToolTip="{ui:Tr Route.StartXATip}" AutomationProperties.Name="{ui:Tr Route.StartXA}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" x:Name="StartYField" Text="{Binding StartY, ConverterCulture=en-US, Converter={StaticResource StartYConverter}}"
+                                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,3" AutomationProperties.Name="{ui:Tr Route.StartY}"/>
                                     <StackPanel Grid.Row="2" Orientation="Horizontal">
                                         <Path Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{StaticResource GoalColor}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="Goal" Style="{StaticResource Caption}"/>
+                                        <TextBlock Text="{ui:Tr Route.Goal}" Style="{StaticResource Caption}"/>
                                     </StackPanel>
-                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="GoalXField" ToolTip="Ending within one pixel of this X on the target row counts as reaching the goal." Text="{Binding GoalX}" Margin="0,3,8,3" AutomationProperties.Name="Goal X"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="GoalXField" ToolTip="{ui:Tr Route.GoalXTip}" Text="{Binding GoalX, ConverterCulture=en-US}" Margin="0,3,8,3" AutomationProperties.Name="{ui:Tr Route.GoalX}"/>
                                     <TextBlock Grid.Row="2" Grid.Column="2" x:Name="GoalXA" ui:GuidePanel.Topic="xa" VerticalAlignment="Center" Margin="5,0,0,0"
                                                Foreground="{StaticResource GoalColor}" FontFamily="{StaticResource Numeric}"
                                                Text="{Binding Text, ElementName=GoalXField, Converter={StaticResource XAlignConverter}, Mode=OneWay}"
-                                               ToolTip="Goal marker X mod 3. Arrival can differ by 1 px or touch a warp." AutomationProperties.Name="Goal marker horizontal alignment"/>
-                                    <TextBox Grid.Row="2" Grid.Column="3" x:Name="GoalYField" ToolTip="The target uses a whole pixel row. Reaching a warp also counts." Text="{Binding GoalY}" Margin="0,3" AutomationProperties.Name="Goal Y"/>
+                                               ToolTip="{ui:Tr Route.GoalXATip}" AutomationProperties.Name="{ui:Tr Route.GoalXA}"/>
+                                    <TextBox Grid.Row="2" Grid.Column="3" x:Name="GoalYField" ToolTip="{ui:Tr Route.GoalYTip}" Text="{Binding GoalY, ConverterCulture=en-US}" Margin="0,3" AutomationProperties.Name="{ui:Tr Route.GoalY}"/>
                                 </Grid>
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Style="{StaticResource Caption}" Text="Initial vertical speed" Margin="0,0,0,4"/>
-                                        <TextBox x:Name="SpeedField" ToolTip="0 starts at rest. Positive values move down. Use the speed at the start of the route." ui:GuidePanel.Topic="speed" Text="{Binding StartingVSpeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Initial vertical speed"/>
+                                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Route.Speed}" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="SpeedField" ToolTip="{ui:Tr Route.SpeedTip}" ui:GuidePanel.Topic="speed" Text="{Binding StartingVSpeed, ConverterCulture=en-US, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{ui:Tr Route.Speed}"/>
                                     </StackPanel>
                                     <StackPanel x:Name="AppleRow" ui:GuidePanel.Topic="apple" Grid.Column="1" Width="150" Margin="14,0,0,0" Visibility="Collapsed"
-                                               ToolTip="Apple clock on the first input. A lasts from tick 0 to 14, B from 15 to 29.&#10;Use Fixed A or Fixed B for stationary sprites. Macros cannot set the room clock.">
-                                        <TextBlock Style="{StaticResource Caption}" Text="Apple start tick" Margin="0,0,0,4"/>
-                                        <ComboBox x:Name="ApplePicker" Height="32" AutomationProperties.Name="Apple start tick" MaxDropDownHeight="245"
+                                               ToolTip="{ui:Tr Route.AppleTip}">
+                                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Route.Apple}" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="ApplePicker" Height="32" AutomationProperties.Name="{ui:Tr Route.Apple}" MaxDropDownHeight="245"
                                                   SelectedIndex="{Binding AppleStart, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
@@ -255,34 +263,34 @@
                             <StackPanel>
                                 <DockPanel>
                                     <Button x:Name="OpenSettings" DockPanel.Dock="Right" Click="Settings_Click" Style="{StaticResource SidebarAction}"
-                                            ToolTip="Search options and parameters · Ctrl+," AutomationProperties.Name="Search options">
+                                            ToolTip="{ui:Tr Setup.Tip}" AutomationProperties.Name="{ui:Tr Setup.Title}">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Stroke="{StaticResource Muted}" StrokeThickness="1.4" VerticalAlignment="Center"
                                                   Data="M0,3 H4 M7,3 H15 M5.5,0 V6 M0,10 H8 M11,10 H15 M9.5,7 V13"/>
-                                            <TextBlock Text="Options" Margin="7,0,0,0"/>
+                                            <TextBlock Text="{ui:Tr Setup.Options}" Margin="7,0,0,0"/>
                                         </StackPanel>
                                     </Button>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Search" Style="{StaticResource Heading}"/>
-                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="presets" ToolTip="Explain search · F1" AutomationProperties.Name="Explain search" x:Name="SearchHelp"/>
+                                        <TextBlock Text="{ui:Tr Setup.Search}" Style="{StaticResource Heading}"/>
+                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="presets" ToolTip="{ui:Tr Setup.Help}" AutomationProperties.Name="{ui:Tr Setup.Explain}" x:Name="SearchHelp"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="CustomLabel" Text="Custom" Margin="10,0,0,0" Style="{StaticResource Caption}"
+                                    <TextBlock x:Name="CustomLabel" Text="{ui:Tr Setup.Custom}" Margin="10,0,0,0" Style="{StaticResource Caption}"
                                                Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
                                 </DockPanel>
                                 <Border x:Name="PresetBar" Background="{StaticResource Inset}" Padding="3" CornerRadius="6" Margin="0,10,0,10">
-                                    <UniformGrid x:Name="Presets" Rows="1" AutomationProperties.Name="Search presets">
-                                        <RadioButton x:Name="AutoPreset" ui:GuidePanel.Topic="auto" GroupName="Preset" Content="Auto" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
-                                                     ToolTip="Start here. Try several strategies within a shared budget, then simplify the first solution.&#10;Options sets precision, pass limits and route refinement."/>
-                                        <RadioButton x:Name="StandardPreset" ui:GuidePanel.Topic="standard" GroupName="Preset" Content="Standard" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
-                                                     ToolTip="One uncapped A* search with Double. Useful as a baseline. Cycling apples can make this slow."/>
-                                        <RadioButton x:Name="FinePreset" ui:GuidePanel.Topic="precision" GroupName="Preset" Content="Precision" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
-                                                     ToolTip="Try this for precise vertical jumps. Uses Float32 and launch alignment where available.&#10;A/D is allowed only to line up a detected launch. Turn it off in Options for games without d-trick."/>
-                                        <RadioButton x:Name="MazePreset" ui:GuidePanel.Topic="maze" GroupName="Preset" Content="XA maze" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
-                                                     Visibility="Collapsed" ToolTip="Jtool GMS physics, Float32 and multi-state retry. Cactus allowed, A/D off. Up to 150 million states."/>
+                                    <UniformGrid x:Name="Presets" Rows="1" AutomationProperties.Name="{ui:Tr Setup.Presets}">
+                                        <RadioButton x:Name="AutoPreset" ui:GuidePanel.Topic="auto" GroupName="Preset" Content="{ui:Tr Preset.Auto}" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     ToolTip="{ui:Tr Preset.AutoTip}"/>
+                                        <RadioButton x:Name="StandardPreset" ui:GuidePanel.Topic="standard" GroupName="Preset" Content="{ui:Tr Preset.Standard}" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     ToolTip="{ui:Tr Preset.StandardTip}"/>
+                                        <RadioButton x:Name="FinePreset" ui:GuidePanel.Topic="precision" GroupName="Preset" Content="{ui:Tr Preset.Precision}" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     ToolTip="{ui:Tr Preset.PrecisionTip}"/>
+                                        <RadioButton x:Name="MazePreset" ui:GuidePanel.Topic="maze" GroupName="Preset" Content="{ui:Tr Preset.Maze}" Style="{StaticResource PresetChoice}" Checked="Preset_Checked"
+                                                     Visibility="Collapsed" ToolTip="{ui:Tr Preset.MazeTip}"/>
                                     </UniformGrid>
                                 </Border>
                                 <DockPanel>
-                                    <TextBlock x:Name="BudgetLabel" ToolTip="Maximum search states. Any extra replanning allowance is listed separately." DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                                    <TextBlock x:Name="BudgetLabel" ToolTip="{ui:Tr Setup.LimitTip}" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
                                                Foreground="{StaticResource GoalColor}" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="PhysicsLabel" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -291,25 +299,25 @@
                                 <Border x:Name="AdvicePanel" Background="#403629" CornerRadius="4" Visibility="Collapsed" Margin="0,9,0,0" Padding="9,5,5,5">
                                     <DockPanel>
                                         <Button x:Name="UseSuggestedPreset" ui:GuidePanel.Topic="maze" Click="UseSuggestedPreset_Click" Style="{StaticResource SidebarAction}"
-                                                DockPanel.Dock="Right" Content="Try XA maze" MinHeight="25" Padding="9,2"
+                                                DockPanel.Dock="Right" Content="{ui:Tr Preset.TryMaze}" MinHeight="25" Padding="9,2"
                                                 Foreground="{StaticResource Accent}" Background="#31291F" BorderBrush="#916C37"
-                                                ToolTip="Use the XA maze preset for sticky Jtool vines. Only search options will change."/>
+                                                ToolTip="{ui:Tr Preset.TryMazeTip}"/>
                                         <Path Data="M7,0 L14,13 H0 Z M7,4 V8 M7,9.4 V11" Stroke="{StaticResource Accent}" StrokeThickness="1.4"
                                               StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <TextBlock x:Name="Advice" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource GoalColor}" TextWrapping="Wrap" FontSize="13"/>
                                     </DockPanel>
                                 </Border>
                                 <Grid Margin="0,12,0,0">
-                                    <Button x:Name="RunButton" ui:GuidePanel.Topic="run" IsEnabled="False" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="Start search · F5 or Ctrl+Enter" AutomationProperties.Name="Start search" AutomationProperties.AcceleratorKey="F5">
+                                    <Button x:Name="RunButton" ui:GuidePanel.Topic="run" IsEnabled="False" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="{ui:Tr Search.RunTip}" AutomationProperties.Name="{ui:Tr Search.Run}" AutomationProperties.AcceleratorKey="F5">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="Start search"/>
+                                            <TextBlock Text="{ui:Tr Search.Run}"/>
                                             <Border BorderBrush="#906523" CornerRadius="3" BorderThickness="1" Margin="10,0,0,0" Padding="5,0">
                                                 <TextBlock Text="F5" FontSize="12" VerticalAlignment="Center"/>
                                             </Border>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="CancelSearch" ui:GuidePanel.Topic="run" Visibility="Collapsed" Content="Cancel search" Click="Cancel_Click" MinHeight="36"
-                                            Foreground="{StaticResource ErrorColor}" Background="#3E2C29" BorderBrush="#99554B" ToolTip="Stop the current search or batch · Shift+F5"/>
+                                    <Button x:Name="CancelSearch" ui:GuidePanel.Topic="run" Visibility="Collapsed" Content="{ui:Tr Search.Cancel}" Click="Cancel_Click" MinHeight="36"
+                                            Foreground="{StaticResource ErrorColor}" Background="#3E2C29" BorderBrush="#99554B" ToolTip="{ui:Tr Search.CancelTip}"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -317,26 +325,26 @@
                             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" x:Name="ExpandResult" Visibility="Collapsed" Margin="6,0,0,0" Style="{StaticResource SidebarAction}"
-                                        Padding="7,3" ToolTip="Expand solution" AutomationProperties.Name="Expand solution" Click="ExpandResult_Click">
+                                        Padding="7,3" ToolTip="{ui:Tr Result.Expand}" AutomationProperties.Name="{ui:Tr Result.Expand}" Click="ExpandResult_Click">
                                     <Path Stroke="{StaticResource Ink}" StrokeThickness="1.4" Data="M0,5 V0 H5 M9,0 H14 V5 M14,9 V14 H9 M5,14 H0 V9"/>
                                 </Button>
-                                <Button DockPanel.Dock="Right" x:Name="CopyMacroButton" ui:GuidePanel.Topic="macro" Padding="6,3" Style="{StaticResource SidebarAction}" IsEnabled="False" Content="Copy macro" ToolTip="Copy this route’s inputs. Match the game physics and starting tick before playback." Click="CopyMacroButton_Click"/>
+                                <Button DockPanel.Dock="Right" x:Name="CopyMacroButton" ui:GuidePanel.Topic="macro" Padding="6,3" Style="{StaticResource SidebarAction}" IsEnabled="False" Content="{ui:Tr Result.Copy}" ToolTip="{ui:Tr Result.CopyTip}" Click="CopyMacroButton_Click"/>
                                 <Button DockPanel.Dock="Right" Margin="0,0,6,0" x:Name="InspectButton" ui:GuidePanel.Topic="inspect" Padding="6,3" Style="{StaticResource SidebarAction}" IsEnabled="False"
-                                        Content="Inspect frames" Click="Inspect_Click" ToolTip="Ctrl + click on the map to inspect the closest frame."/>
-                                <TextBlock x:Name="SolutionHeading" Text="Solution" Style="{StaticResource Heading}"/>
+                                        Content="{ui:Tr Result.Inspect}" Click="Inspect_Click" ToolTip="{ui:Tr Result.InspectTip}"/>
+                                <TextBlock x:Name="SolutionHeading" Text="{ui:Tr Result.Title}" Style="{StaticResource Heading}"/>
                                 <Button x:Name="ResultHelp" Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="results"
-                                        ToolTip="Read the result and input notation · F1" AutomationProperties.Name="Explain the solution"
+                                        ToolTip="{ui:Tr Result.Help}" AutomationProperties.Name="{ui:Tr Result.Explain}"
                                         Visibility="{Binding Visibility, ElementName=SolutionHeading}"/>
-                                <Button x:Name="BackToSetup" Visibility="Collapsed" Style="{StaticResource SidebarAction}" Content="‹  Setup" HorizontalAlignment="Left" Click="ExpandResult_Click"/>
+                                <Button x:Name="BackToSetup" Visibility="Collapsed" Style="{StaticResource SidebarAction}" Content="{ui:Tr Result.Back}" HorizontalAlignment="Left" Click="ExpandResult_Click"/>
                             </DockPanel>
                             <Button x:Name="CompactResult" Grid.Row="1" Style="{StaticResource SidebarAction}" Click="ExpandResult_Click"
-                                    Visibility="Collapsed" Margin="0,7,0,0" Content="View solution" Foreground="{StaticResource Accent}"/>
+                                    Visibility="Collapsed" Margin="0,7,0,0" Content="{ui:Tr Result.View}" Foreground="{StaticResource Accent}"/>
                             <ComboBox x:Name="RoutePicker" ui:GuidePanel.Topic="alternatives" Grid.Row="1" Margin="0,10,0,0" Visibility="Collapsed" ItemsSource="{Binding Candidates}"
-                                      ItemTemplate="{StaticResource RouteLabel}" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}" AutomationProperties.Name="Route"/>
-                            <TextBox Grid.Row="2" Margin="0,10,0,0" x:Name="SolutionText" Text="{Binding Strat, Mode=OneWay}"
+                                      ItemTemplate="{StaticResource RouteLabel}" SelectedIndex="{Binding SelectedCandidateIndex, Mode=TwoWay}" AutomationProperties.Name="{ui:Tr Result.Select}"/>
+                            <TextBox Grid.Row="2" Margin="0,10,0,0" x:Name="SolutionText"
                                      VerticalContentAlignment="Top" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                     AutomationProperties.Name="Solution inputs"/>
-                            <TextBlock Grid.Row="2" x:Name="SolutionHint" Text="Run a search to see the inputs." Margin="10,18,10,0"
+                                     AutomationProperties.Name="{ui:Tr Result.Inputs}"/>
+                            <TextBlock Grid.Row="2" x:Name="SolutionHint" Text="{ui:Tr Result.Empty}" Margin="10,18,10,0"
                                        Style="{StaticResource Caption}" VerticalAlignment="Top" IsHitTestVisible="False"/>
                         </Grid>
                         <Grid x:Name="ProgressPanel" Grid.Row="2" Margin="18,14" Visibility="Collapsed">
@@ -359,12 +367,12 @@
                         <Border Style="{StaticResource Section}" Padding="18,10">
                             <DockPanel>
                                 <Button x:Name="ResetOptions" ui:GuidePanel.Topic="custom" Width="68" Style="{StaticResource SidebarAction}" DockPanel.Dock="Right" Margin="10,0,0,0"
-                                        Content="Reset" Click="ResetOptions_Click" ToolTip="Restore the Standard preset. Keep the route."/>
-                                <TextBlock x:Name="AutoTitle" Text="Automatic search" VerticalAlignment="Center" Style="{StaticResource Heading}" Visibility="Collapsed"/>
+                                        Content="{ui:Tr Setup.Reset}" Click="ResetOptions_Click" ToolTip="{ui:Tr Setup.ResetTip}"/>
+                                <TextBlock x:Name="AutoTitle" Text="{ui:Tr Auto.Title}" VerticalAlignment="Center" Style="{StaticResource Heading}" Visibility="Collapsed"/>
                                 <Border x:Name="ManualTabs" Background="{StaticResource Inset}" Padding="3" CornerRadius="6">
                                     <UniformGrid Rows="1">
-                                        <RadioButton x:Name="GeneralTab" ui:GuidePanel.Topic="strategy" GroupName="SettingsPage" IsChecked="True" Style="{StaticResource PresetChoice}" Content="Options" Click="SelectTab"/>
-                                        <RadioButton x:Name="TuningTab" ui:GuidePanel.Topic="parameters" GroupName="SettingsPage" Style="{StaticResource PresetChoice}" Content="Parameters" Click="SelectTab"/>
+                                        <RadioButton x:Name="GeneralTab" ui:GuidePanel.Topic="strategy" GroupName="SettingsPage" IsChecked="True" Style="{StaticResource PresetChoice}" Content="{ui:Tr Setup.Options}" Click="SelectTab"/>
+                                        <RadioButton x:Name="TuningTab" ui:GuidePanel.Topic="parameters" GroupName="SettingsPage" Style="{StaticResource PresetChoice}" Content="{ui:Tr Setup.Parameters}" Click="SelectTab"/>
                                     </UniformGrid>
                                 </Border>
                             </DockPanel>
@@ -374,39 +382,39 @@
                                 <Border Style="{StaticResource Section}" Padding="18,14">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                            <TextBlock Text="Physics and inputs" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="autophysics" ToolTip="Explain physics and inputs · F1" AutomationProperties.Name="Explain physics and inputs"/>
+                                            <TextBlock Text="{ui:Tr Auto.Physics}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="autophysics" ToolTip="{ui:Tr Auto.PhysicsHelp}" AutomationProperties.Name="{ui:Tr Auto.PhysicsExplain}"/>
                                         </StackPanel>
-                                        <ComboBox x:Name="AutoFloat" ToolTip="Choose how Y and vertical speed are stored. The two precisions can give different landings." ui:GuidePanel.Topic="autophysics" Margin="0,0,0,7" AutomationProperties.Name="Auto numeric precision">
-                                            <ComboBoxItem Content="Double with Float32 fallback"/>
-                                            <ComboBoxItem Content="Double only"/>
-                                            <ComboBoxItem Content="Float32 only"/>
+                                        <ComboBox x:Name="AutoFloat" ToolTip="{ui:Tr Auto.ModeTip}" ui:GuidePanel.Topic="autophysics" Margin="0,0,0,7" AutomationProperties.Name="{ui:Tr Auto.Mode}">
+                                            <ComboBoxItem Content="{ui:Tr Auto.Fallback}"/>
+                                            <ComboBoxItem Content="{ui:Tr Auto.Double}"/>
+                                            <ComboBoxItem Content="{ui:Tr Auto.Float}"/>
                                         </ComboBox>
-                                        <CheckBox x:Name="AutoNudge" ui:GuidePanel.Topic="cost" Content="Allow A/D for setup only" ToolTipService.ShowOnDisabled="True"/>
+                                        <CheckBox x:Name="AutoNudge" ui:GuidePanel.Topic="cost" Content="{ui:Tr Auto.Nudge}" ToolTipService.ShowOnDisabled="True"/>
                                         <TextBlock x:Name="AutoPhysicsNote" Style="{StaticResource DetailNote}"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
-                                            <TextBlock Text="After solving" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="refine" ToolTip="Explain after solving · F1" AutomationProperties.Name="Explain after solving"/>
+                                            <TextBlock Text="{ui:Tr Auto.After}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="refine" ToolTip="{ui:Tr Auto.AfterHelp}" AutomationProperties.Name="{ui:Tr Auto.AfterExplain}"/>
                                         </StackPanel>
-                                        <ComboBox x:Name="AutoRefine" ui:GuidePanel.Topic="refine" AutomationProperties.Name="After solving"
-                                                  ToolTip="Try shorter inputs without adding key actions or losing valid apple start ticks.">
-                                            <ComboBoxItem Content="Simplify and shorten"/>
-                                            <ComboBoxItem Content="Simplify, shorten and replan"/>
-                                            <ComboBoxItem Content="Simplify at fixed length"/>
-                                            <ComboBoxItem Content="No extra refinement"/>
+                                        <ComboBox x:Name="AutoRefine" ui:GuidePanel.Topic="refine" AutomationProperties.Name="{ui:Tr Auto.After}"
+                                                  ToolTip="{ui:Tr Auto.AfterTip}">
+                                            <ComboBoxItem Content="{ui:Tr Auto.Shorten}"/>
+                                            <ComboBoxItem Content="{ui:Tr Auto.Replan}"/>
+                                            <ComboBoxItem Content="{ui:Tr Auto.Fixed}"/>
+                                            <ComboBoxItem Content="{ui:Tr Auto.Raw}"/>
                                         </ComboBox>
                                         <TextBlock x:Name="AutoRefineNote" Style="{StaticResource DetailNote}"/>
-                                        <CheckBox x:Name="AutoRepeat" ui:GuidePanel.Topic="adaptive" Margin="0,9,0,0" Content="Adaptive extra passes"
-                                                  ToolTip="Recheck dense inputs and recent edits for fewer key actions and frames. The work limit scales with the route and search size."/>
+                                        <CheckBox x:Name="AutoRepeat" ui:GuidePanel.Topic="adaptive" Margin="0,9,0,0" Content="{ui:Tr Auto.Adaptive}"
+                                                  ToolTip="{ui:Tr Auto.AdaptiveTip}"/>
                                         <StackPanel x:Name="ReplanPanel" Visibility="Collapsed" Margin="0,9,0,0">
                                             <DockPanel>
-                                                <TextBox x:Name="AutoReplanLimit" ToolTip="Extra states for shortcut searches after a solution. Try 600k for 600,000 states." ui:GuidePanel.Topic="replan" Width="86" DockPanel.Dock="Right"
-                                                         AutomationProperties.Name="Extra states for replanning"/>
-                                                <TextBlock Text="Extra states for replanning" VerticalAlignment="Center"/>
+                                                <TextBox x:Name="AutoReplanLimit" ToolTip="{ui:Tr Auto.ExtraTip}" ui:GuidePanel.Topic="replan" Width="86" DockPanel.Dock="Right"
+                                                         AutomationProperties.Name="{ui:Tr Auto.Extra}"/>
+                                                <TextBlock Text="{ui:Tr Auto.Extra}" VerticalAlignment="Center"/>
                                             </DockPanel>
-                                            <CheckBox x:Name="AutoScreenTurns" ui:GuidePanel.Topic="screen" Margin="0,9,0,0" Content="Check platforms, jumps and XA"
-                                                      ToolTip="Check jump height, descents, vine boosts, landings and horizontal alignment before replanning. Uncheck to try all selected turns."/>
-                                            <TextBlock Text="The check can miss shortcuts that need a long turn or different jump timing."
+                                            <CheckBox x:Name="AutoScreenTurns" ui:GuidePanel.Topic="screen" Margin="0,9,0,0" Content="{ui:Tr Auto.Screen}"
+                                                      ToolTip="{ui:Tr Auto.ScreenTip}"/>
+                                            <TextBlock Text="{ui:Tr Auto.ScreenNote}"
                                                        Style="{StaticResource DetailNote}"/>
                                         </StackPanel>
                                     </StackPanel>
@@ -414,55 +422,55 @@
                                 <Border Style="{StaticResource Section}" Padding="18,14">
                                     <StackPanel>
                                         <DockPanel>
-                                            <TextBlock x:Name="AutoTotal" ToolTip="Total states for steps 01–07. Replanning has a separate budget." ui:GuidePanel.Topic="limits" DockPanel.Dock="Right" Foreground="{StaticResource GoalColor}" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="AutoTotal" ToolTip="{ui:Tr Auto.TotalTip}" ui:GuidePanel.Topic="limits" DockPanel.Dock="Right" Foreground="{StaticResource GoalColor}" VerticalAlignment="Center"/>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Pass limits" Style="{StaticResource Heading}"/>
-                                                <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="limits" ToolTip="Explain pass limits · F1" AutomationProperties.Name="Explain pass limits"/>
+                                                <TextBlock Text="{ui:Tr Auto.Limits}" Style="{StaticResource Heading}"/>
+                                                <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="limits" ToolTip="{ui:Tr Auto.LimitsHelp}" AutomationProperties.Name="{ui:Tr Auto.LimitsExplain}"/>
                                             </StackPanel>
                                         </DockPanel>
                                         <TextBlock Style="{StaticResource DetailNote}" Margin="0,6,0,10"
-                                                   Text="Auto stops at the first solution. Steps 02 and 03 run only if step 01 hits its limit."/>
+                                                   Text="{ui:Tr Auto.Skip}"/>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBox x:Name="AutoFirst" ToolTip="Try a normal grid first. Increasing this limit can delay later steps." ui:GuidePanel.Topic="limits" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="Standard state limit"/>
+                                            <TextBox x:Name="AutoFirst" ToolTip="{ui:Tr Auto.FirstTip}" ui:GuidePanel.Topic="limits" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="{ui:Tr Auto.First}"/>
                                             <TextBlock Text="01" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Width="28"/>
-                                            <TextBlock Text="Standard" VerticalAlignment="Center"/>
-                                            <TextBlock Text="0.1 · weight 1" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
+                                            <TextBlock Text="{ui:Tr Preset.Standard}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{ui:Tr Auto.Normal}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBox x:Name="AutoCompact" ToolTip="Group heights in 1/3 px steps and vertical speeds in 1/4 px per frame." ui:GuidePanel.Topic="grids" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="Y × 3, VY × 4 state limit"/>
+                                            <TextBox x:Name="AutoCompact" ToolTip="{ui:Tr Auto.CompactTip}" ui:GuidePanel.Topic="grids" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="{ui:Tr Auto.Compact}"/>
                                             <TextBlock Text="02" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Width="28"/>
                                             <TextBlock Text="Y × 3, VY × 4" VerticalAlignment="Center"/>
-                                            <TextBlock Text="weight 2" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
+                                            <TextBlock Text="{ui:Tr Auto.WeightTwo}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBox x:Name="AutoSwap" ToolTip="Swap the two scales to preserve more differences in height." ui:GuidePanel.Topic="grids" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="Y × 4, VY × 3 state limit"/>
+                                            <TextBox x:Name="AutoSwap" ToolTip="{ui:Tr Auto.SwapTip}" ui:GuidePanel.Topic="grids" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="{ui:Tr Auto.Swap}"/>
                                             <TextBlock Text="03" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Width="28"/>
                                             <TextBlock Text="Y × 4, VY × 3" VerticalAlignment="Center"/>
-                                            <TextBlock Text="weight 2" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
+                                            <TextBlock Text="{ui:Tr Auto.WeightTwo}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBox x:Name="AutoWeighted" ToolTip="Favor movement toward the goal. This step can align launches when Float32 is allowed." ui:GuidePanel.Topic="fine" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="Precision state limit"/>
+                                            <TextBox x:Name="AutoWeighted" ToolTip="{ui:Tr Auto.WeightedTip}" ui:GuidePanel.Topic="fine" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="{ui:Tr Auto.Weighted}"/>
                                             <TextBlock Text="04" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Width="28"/>
-                                            <TextBlock x:Name="AutoWeightLabel" Text="Precision" VerticalAlignment="Center"/>
-                                            <TextBlock Text="weight 3" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
+                                            <TextBlock x:Name="AutoWeightLabel" Text="{ui:Tr Preset.Precision}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{ui:Tr Auto.WeightThree}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBox x:Name="AutoFine" ToolTip="A finer 0.02 grid preserves more states. It can use more memory." ui:GuidePanel.Topic="fine" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="Fine Double state limit"/>
+                                            <TextBox x:Name="AutoFine" ToolTip="{ui:Tr Auto.FineTip}" ui:GuidePanel.Topic="fine" DockPanel.Dock="Right" Width="86" AutomationProperties.Name="{ui:Tr Auto.FineLimit}"/>
                                             <TextBlock Text="05" FontFamily="{StaticResource Numeric}" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Width="28"/>
-                                            <TextBlock x:Name="AutoFineLabel" Text="Fine Double" VerticalAlignment="Center"/>
-                                            <TextBlock Text="0.02 · weight 3" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
+                                            <TextBlock x:Name="AutoFineLabel" Text="{ui:Tr Auto.FineDouble}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{ui:Tr Auto.FineWeight}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="3,0,10,0"/>
                                         </DockPanel>
-                                        <TextBlock Text="Use counts, 500k or 1.5M. These five limits add up to the total search budget." Style="{StaticResource DetailNote}"/>
+                                        <TextBlock Text="{ui:Tr Auto.CountNote}" Style="{StaticResource DetailNote}"/>
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Margin="18,14">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="Using the remaining budget" Style="{StaticResource Heading}"/>
-                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="sections" ToolTip="Explain using the remaining budget · F1" AutomationProperties.Name="Explain using the remaining budget"/>
+                                        <TextBlock Text="{ui:Tr Auto.Remaining}" Style="{StaticResource Heading}"/>
+                                        <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="sections" ToolTip="{ui:Tr Auto.RemainingHelp}" AutomationProperties.Name="{ui:Tr Auto.RemainingExplain}"/>
                                     </StackPanel>
-                                    <TextBlock Text="06   Standard+" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
-                                    <TextBlock Text="Restarts a capped first pass only if the remaining budget exceeds its original limit." Style="{StaticResource DetailNote}"/>
-                                    <TextBlock Text="07   Sections" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
+                                    <TextBlock Text="{ui:Tr Auto.Restart}" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
+                                    <TextBlock Text="{ui:Tr Auto.RestartNote}" Style="{StaticResource DetailNote}"/>
+                                    <TextBlock Text="{ui:Tr Auto.Sections}" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
                                     <TextBlock x:Name="AutoSectionsNote" Style="{StaticResource DetailNote}" ui:GuidePanel.Topic="sections"/>
                                 </StackPanel>
                             </StackPanel>
@@ -472,30 +480,30 @@
                                 <Border Style="{StaticResource Section}" Padding="18,10">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                            <TextBlock Text="Physics" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="physics" ToolTip="Explain physics · F1" AutomationProperties.Name="Explain physics"/>
+                                            <TextBlock Text="{ui:Tr Physics.Title}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="physics" ToolTip="{ui:Tr Physics.Help}" AutomationProperties.Name="{ui:Tr Physics.Explain}"/>
                                         </StackPanel>
                                         <DockPanel>
-                                            <CheckBox x:Name="FloatPhysics" ui:GuidePanel.Topic="float" Width="150" Content="Float32 (Y, VY)" IsChecked="{Binding UseFloat32}"
-                                                  ToolTip="Round Y and vertical speed to single precision at start and during movement. Engine rules stay unchanged. Leave off for double precision."/>
-                                            <CheckBox x:Name="VineMode" ui:GuidePanel.Topic="jtool" Content="Jtool GMS physics" Visibility="Collapsed" IsChecked="{Binding UseJtoolPhysics}"
-                                                  ToolTip="Jtool 6.1 YoYoYo (125643). Sticky vines retain horizontal speed. Hold jump and press away to boost. Gravity flips immediately. Platforms resolve before hazards."/>
+                                            <CheckBox x:Name="FloatPhysics" ui:GuidePanel.Topic="float" Width="150" Content="{ui:Tr Physics.Float}" IsChecked="{Binding UseFloat32}"
+                                                  ToolTip="{ui:Tr Physics.FloatTip}"/>
+                                            <CheckBox x:Name="VineMode" ui:GuidePanel.Topic="jtool" Content="{ui:Tr Physics.Jtool}" Visibility="Collapsed" IsChecked="{Binding UseJtoolPhysics}"
+                                                  ToolTip="{ui:Tr Physics.JtoolTip}"/>
                                         </DockPanel>
                                         <TextBlock x:Name="PhysicsNote" Style="{StaticResource DetailNote}" Visibility="{Binding Visibility, ElementName=VineMode}"
-                                                   Text="Jtool changes vines, gravity and platforms."/>
+                                                   Text="{ui:Tr Physics.JtoolNote}"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource Section}" Padding="18,10">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                            <TextBlock Text="Search strategy" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="strategy" ToolTip="Explain search strategy · F1" AutomationProperties.Name="Explain search strategy"/>
+                                            <TextBlock Text="{ui:Tr Strategy.Title}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="strategy" ToolTip="{ui:Tr Strategy.Help}" AutomationProperties.Name="{ui:Tr Strategy.Explain}"/>
                                         </StackPanel>
-                                        <CheckBox x:Name="Optimal" ui:GuidePanel.Topic="minimize" Content="Minimize frames" IsChecked="{Binding UseLayeredBfs}"
-                                                  ToolTip="Run an extra layered search after A* to look for a shorter route. This can take longer."/>
-                                        <CheckBox x:Name="Alternatives" ui:GuidePanel.Topic="alternatives" Content="Collect alternative routes" IsChecked="{Binding CollectEqualSolutions}"
-                                                  ToolTip="Collect routes with different jump patterns and show their frame costs."/>
-                                        <CheckBox x:Name="LaunchAssist" ui:GuidePanel.Topic="launch" Content="Align launch Y" IsChecked="{Binding AlignLaunch}"
+                                        <CheckBox x:Name="Optimal" ui:GuidePanel.Topic="minimize" Content="{ui:Tr Strategy.Minimize}" IsChecked="{Binding UseLayeredBfs}"
+                                                  ToolTip="{ui:Tr Strategy.MinimizeTip}"/>
+                                        <CheckBox x:Name="Alternatives" ui:GuidePanel.Topic="alternatives" Content="{ui:Tr Strategy.Alternatives}" IsChecked="{Binding CollectEqualSolutions}"
+                                                  ToolTip="{ui:Tr Strategy.AlternativesTip}"/>
+                                        <CheckBox x:Name="LaunchAssist" ui:GuidePanel.Topic="launch" Content="{ui:Tr Strategy.Launch}" IsChecked="{Binding AlignLaunch}"
                                                   IsEnabled="{Binding CanAlignLaunch}" ToolTipService.ShowOnDisabled="True"/>
                                         <TextBlock x:Name="StrategyNote" Style="{StaticResource DetailNote}"/>
                                     </StackPanel>
@@ -503,36 +511,36 @@
                                 <Border Style="{StaticResource Section}" Padding="18,10">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <TextBlock Text="Retry strategy" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="retry" ToolTip="Explain retry strategy · F1" AutomationProperties.Name="Explain retry strategy"/>
+                                            <TextBlock Text="{ui:Tr Retry.Title}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="retry" ToolTip="{ui:Tr Retry.Help}" AutomationProperties.Name="{ui:Tr Retry.Explain}"/>
                                         </StackPanel>
-                                        <RadioButton x:Name="NoRetry" ui:GuidePanel.Topic="single" ToolTip="Run A* once. Set a state limit in Parameters to bound the search." GroupName="Retry" Style="{StaticResource RetryChoice}" Click="NoRetry_Click"
-                                                     Content="Single pass"/>
+                                        <RadioButton x:Name="NoRetry" ui:GuidePanel.Topic="single" ToolTip="{ui:Tr Retry.SingleTip}" GroupName="Retry" Style="{StaticResource RetryChoice}" Click="NoRetry_Click"
+                                                     Content="{ui:Tr Retry.Single}"/>
                                         <RadioButton x:Name="PrecisionRetry" ui:GuidePanel.Topic="retry" GroupName="Retry" Style="{StaticResource RetryChoice}"
-                                                     Content="Precision retry" IsChecked="{Binding RetryPrecision}" IsEnabled="{Binding CanRetryPrecision}"/>
+                                                     Content="{ui:Tr Retry.Precision}" IsChecked="{Binding RetryPrecision}" IsEnabled="{Binding CanRetryPrecision}"/>
                                         <RadioButton x:Name="MultiRetry" ui:GuidePanel.Topic="multi" GroupName="Retry" Style="{StaticResource RetryChoice}"
-                                                     Content="Multi-state retry" IsChecked="{Binding RetryMultiState}" IsEnabled="{Binding CanRetryMultiState}"/>
+                                                     Content="{ui:Tr Retry.Multi}" IsChecked="{Binding RetryMultiState}" IsEnabled="{Binding CanRetryMultiState}"/>
                                         <TextBlock x:Name="RetryNote" Style="{StaticResource DetailNote}"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Padding="18,10">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                            <TextBlock Text="Inputs" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="cactus" ToolTip="Explain inputs · F1" AutomationProperties.Name="Explain inputs"/>
+                                            <TextBlock Text="{ui:Tr Inputs.Title}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="cactus" ToolTip="{ui:Tr Inputs.Help}" AutomationProperties.Name="{ui:Tr Inputs.Explain}"/>
                                         </StackPanel>
-                                        <CheckBox x:Name="Simplify" ui:GuidePanel.Topic="simplify" Content="Simplify inputs" IsChecked="{Binding PreferConcise}"
-                                                  ToolTip="Reduce direction changes and redundant jump inputs at the same frame count."/>
-                                        <CheckBox x:Name="NoCactus" ui:GuidePanel.Topic="cactus" Content="Disable cactus" IsChecked="{Binding DisableCactus}"
-                                                  ToolTip="Allow at most one jump release per press."/>
+                                        <CheckBox x:Name="Simplify" ui:GuidePanel.Topic="simplify" Content="{ui:Tr Inputs.Simplify}" IsChecked="{Binding PreferConcise}"
+                                                  ToolTip="{ui:Tr Inputs.SimplifyTip}"/>
+                                        <CheckBox x:Name="NoCactus" ui:GuidePanel.Topic="cactus" Content="{ui:Tr Inputs.Cactus}" IsChecked="{Binding DisableCactus}"
+                                                  ToolTip="{ui:Tr Inputs.CactusTip}"/>
                                         <DockPanel Margin="0,3,0,0">
-                                            <CheckBox Content="Allow A/D (d-trick)" IsChecked="{Binding AllowNudge}" x:Name="Nudge" ui:GuidePanel.Topic="nudge" Width="166"
-                                                      ToolTip="Allow a one-pixel nudge on a block or platform in games that support it."/>
-                                            <ComboBox x:Name="NudgeCost" ui:GuidePanel.Topic="cost" SelectedIndex="{Binding NudgeChoice, Mode=TwoWay}" AutomationProperties.Name="A/D usage and cost"
+                                            <CheckBox Content="{ui:Tr Inputs.Nudge}" IsChecked="{Binding AllowNudge}" x:Name="Nudge" ui:GuidePanel.Topic="nudge" Width="166"
+                                                      ToolTip="{ui:Tr Inputs.NudgeTip}"/>
+                                            <ComboBox x:Name="NudgeCost" ui:GuidePanel.Topic="cost" SelectedIndex="{Binding NudgeChoice, Mode=TwoWay}" AutomationProperties.Name="{ui:Tr Inputs.Cost}"
                                                       IsEnabled="{Binding CanSetNudgePenalty}" ToolTipService.ShowOnDisabled="True">
-                                                <ComboBoxItem Content="Fastest"/><ComboBoxItem Content="Balanced"/><ComboBoxItem Content="High cost"/>
-                                                <ComboBoxItem Content="Setup only" IsEnabled="{Binding CanNudgeSetup}" ToolTipService.ShowOnDisabled="True"
-                                                              ToolTip="A/D only to line up a detected launch. Requires Align launch Y, cactus and a map without apples or vines."/>
+                                                <ComboBoxItem Content="{ui:Tr Inputs.Fast}"/><ComboBoxItem Content="{ui:Tr Inputs.Balanced}"/><ComboBoxItem Content="{ui:Tr Inputs.High}"/>
+                                                <ComboBoxItem Content="{ui:Tr Inputs.Setup}" IsEnabled="{Binding CanNudgeSetup}" ToolTipService.ShowOnDisabled="True"
+                                                              ToolTip="{ui:Tr Inputs.SetupTip}"/>
                                             </ComboBox>
                                         </DockPanel>
                                     </StackPanel>
@@ -545,27 +553,27 @@
                                 <Border Style="{StaticResource Section}" Padding="18,12">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="Search passes" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="budget" ToolTip="Explain search passes · F1" AutomationProperties.Name="Explain search passes"/>
+                                            <TextBlock Text="{ui:Tr Params.Passes}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="budget" ToolTip="{ui:Tr Params.PassesHelp}" AutomationProperties.Name="{ui:Tr Params.PassesExplain}"/>
                                         </StackPanel>
                                         <Border Background="{StaticResource Inset}" Padding="3" Margin="0,8" CornerRadius="6">
                                             <UniformGrid Rows="1" x:Name="PassChoices">
-                                                <RadioButton x:Name="SinglePass" ui:GuidePanel.Topic="single" GroupName="Passes" Content="Single" Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
-                                                <RadioButton x:Name="PrecisionPass" ui:GuidePanel.Topic="retry" GroupName="Passes" Content="Fine retry"
-                                                             ToolTip="Change only the retry strategy. The Precision preset on the main panel also sets physics and alignment." Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
-                                                <RadioButton x:Name="MultiPass" ui:GuidePanel.Topic="multi" GroupName="Passes" Content="Multi-state" Style="{StaticResource PresetChoice}" Click="ChoosePasses"
+                                                <RadioButton x:Name="SinglePass" ui:GuidePanel.Topic="single" GroupName="Passes" Content="{ui:Tr Params.Single}" Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
+                                                <RadioButton x:Name="PrecisionPass" ui:GuidePanel.Topic="retry" GroupName="Passes" Content="{ui:Tr Params.Fine}"
+                                                             ToolTip="{ui:Tr Params.FineTip}" Style="{StaticResource PresetChoice}" Click="ChoosePasses"/>
+                                                <RadioButton x:Name="MultiPass" ui:GuidePanel.Topic="multi" GroupName="Passes" Content="{ui:Tr Params.Multi}" Style="{StaticResource PresetChoice}" Click="ChoosePasses"
                                                              IsEnabled="{Binding CanRetryMultiState}" ToolTipService.ShowOnDisabled="True"/>
                                             </UniformGrid>
                                         </Border>
                                         <Grid x:Name="BudgetFields">
                                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Text="Total states" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                                <TextBox x:Name="TotalLimit" ui:GuidePanel.Topic="budget" AutomationProperties.Name="Total states" ToolTip="Limit for the main A* route, including launch attempts. Alternative routes have separate costs."/>
+                                                <TextBlock Text="{ui:Tr Params.Total}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="TotalLimit" ui:GuidePanel.Topic="budget" AutomationProperties.Name="{ui:Tr Params.Total}" ToolTip="{ui:Tr Params.TotalTip}"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" x:Name="FirstBudgetPanel">
-                                                <TextBlock Text="First pass limit" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
-                                                <TextBox x:Name="PassLimit" ui:GuidePanel.Topic="budget" AutomationProperties.Name="First pass limit" ToolTip="Retry from the start after this many accepted states or when the queue is empty."/>
+                                                <TextBlock Text="{ui:Tr Params.First}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                                <TextBox x:Name="PassLimit" ui:GuidePanel.Topic="budget" AutomationProperties.Name="{ui:Tr Params.First}" ToolTip="{ui:Tr Params.FirstTip}"/>
                                             </StackPanel>
                                         </Grid>
                                         <TextBlock x:Name="BudgetHint" Style="{StaticResource DetailNote}"/>
@@ -574,47 +582,47 @@
                                 <Border Style="{StaticResource Section}" Padding="18,12">
                                     <StackPanel>
                                         <DockPanel>
-                                            <CheckBox x:Name="AutomaticGrid" ui:GuidePanel.Topic="autogrid" DockPanel.Dock="Right" Content="Auto retry grid" ToolTip="Use 6 / 8 for sticky vines or cycling apples, 10 / 10 otherwise."/>
+                                            <CheckBox x:Name="AutomaticGrid" ui:GuidePanel.Topic="autogrid" DockPanel.Dock="Right" Content="{ui:Tr Params.AutoGrid}" ToolTip="{ui:Tr Params.AutoGridTip}"/>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="A* parameters" Style="{StaticResource Heading}"/>
-                                                <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="scale" ToolTip="Explain a* parameters · F1" AutomationProperties.Name="Explain a* parameters"/>
+                                                <TextBlock Text="{ui:Tr Params.Title}" Style="{StaticResource Heading}"/>
+                                                <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="scale" ToolTip="{ui:Tr Params.Help}" AutomationProperties.Name="{ui:Tr Params.Explain}"/>
                                             </StackPanel>
                                         </DockPanel>
                                         <Grid x:Name="GridFields" ui:GuidePanel.Topic="scale" Margin="0,5,0,0">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                             <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="39"/><RowDefinition Height="39"/><RowDefinition Height="39"/></Grid.RowDefinitions>
-                                            <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="First pass"/>
-                                            <TextBlock Grid.Column="3" Style="{StaticResource Caption}" Text="Retry"/>
-                                            <TextBlock Grid.Row="1" Style="{StaticResource Caption}" Text="Y scale"/>
-                                            <TextBlock Grid.Row="2" Style="{StaticResource Caption}" Text="VY scale"/>
-                                            <TextBlock Grid.Row="3" Style="{StaticResource Caption}" Text="Weight" ToolTip="Multiplier for the A* distance estimate. Larger weights favor the goal and may give longer routes."/>
-                                            <TextBox x:Name="FirstYScale" Grid.Row="1" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First Y scale"/>
-                                            <TextBox x:Name="FirstVScale" Grid.Row="2" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First VY scale"/>
-                                            <TextBox x:Name="FirstWeight" ui:GuidePanel.Topic="weight" Grid.Row="3" Grid.Column="1" Margin="0,3" AutomationProperties.Name="First heuristic weight"/>
-                                            <TextBox x:Name="RetryYScale" ToolTipService.ShowOnDisabled="True" Grid.Row="1" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry Y scale"/>
-                                            <TextBox x:Name="RetryVScale" ToolTipService.ShowOnDisabled="True" Grid.Row="2" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry VY scale"/>
-                                            <TextBox x:Name="RetryWeight" ui:GuidePanel.Topic="weight" Grid.Row="3" Grid.Column="3" Margin="0,3" AutomationProperties.Name="Retry heuristic weight"/>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="{ui:Tr Params.Initial}"/>
+                                            <TextBlock Grid.Column="3" Style="{StaticResource Caption}" Text="{ui:Tr Params.Retry}"/>
+                                            <TextBlock Grid.Row="1" Style="{StaticResource Caption}" Text="{ui:Tr Params.Y}"/>
+                                            <TextBlock Grid.Row="2" Style="{StaticResource Caption}" Text="{ui:Tr Params.VY}"/>
+                                            <TextBlock Grid.Row="3" Style="{StaticResource Caption}" Text="{ui:Tr Params.Weight}" ToolTip="{ui:Tr Params.WeightTip}"/>
+                                            <TextBox x:Name="FirstYScale" Grid.Row="1" Grid.Column="1" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.FirstY}"/>
+                                            <TextBox x:Name="FirstVScale" Grid.Row="2" Grid.Column="1" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.FirstVY}"/>
+                                            <TextBox x:Name="FirstWeight" ui:GuidePanel.Topic="weight" Grid.Row="3" Grid.Column="1" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.FirstWeight}"/>
+                                            <TextBox x:Name="RetryYScale" ToolTipService.ShowOnDisabled="True" Grid.Row="1" Grid.Column="3" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.RetryY}"/>
+                                            <TextBox x:Name="RetryVScale" ToolTipService.ShowOnDisabled="True" Grid.Row="2" Grid.Column="3" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.RetryVY}"/>
+                                            <TextBox x:Name="RetryWeight" ui:GuidePanel.Topic="weight" Grid.Row="3" Grid.Column="3" Margin="0,3" AutomationProperties.Name="{ui:Tr Params.RetryWeight}"/>
                                         </Grid>
                                         <TextBlock x:Name="GridHint" Style="{StaticResource DetailNote}" Foreground="{StaticResource GoalColor}"/>
-                                        <TextBlock Style="{StaticResource DetailNote}" Text="Scale is bins per unit (1–1000). Finer grids use more memory. Weight (1–100) favors the goal as it increases."/>
+                                        <TextBlock Style="{StaticResource DetailNote}" Text="{ui:Tr Params.ScaleTip}"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Padding="18,12">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <TextBlock Text="Candidates" Style="{StaticResource Heading}"/>
-                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="slots" ToolTip="Explain candidates · F1" AutomationProperties.Name="Explain candidates"/>
+                                            <TextBlock Text="{ui:Tr Params.Candidates}" Style="{StaticResource Heading}"/>
+                                            <Button Style="{StaticResource GuideLink}" ui:GuidePanel.Topic="slots" ToolTip="{ui:Tr Params.CandidatesHelp}" AutomationProperties.Name="{ui:Tr Params.CandidatesExplain}"/>
                                         </StackPanel>
                                         <DockPanel x:Name="SlotPanel" Margin="0,0,0,6">
-                                            <ComboBox x:Name="Slots" ui:GuidePanel.Topic="slots" ToolTipService.ShowOnDisabled="True" ToolTip="Choose Multi-state to keep several states near obstacles. Higher values can use more memory." DockPanel.Dock="Right" Width="104" AutomationProperties.Name="States per key">
+                                            <ComboBox x:Name="Slots" ui:GuidePanel.Topic="slots" ToolTipService.ShowOnDisabled="True" ToolTip="{ui:Tr Params.SlotsTip}" DockPanel.Dock="Right" Width="104" AutomationProperties.Name="{ui:Tr Params.Slots}">
                                                 <ComboBoxItem Content="1"/><ComboBoxItem Content="2"/><ComboBoxItem Content="4"/>
                                             </ComboBox>
-                                            <TextBlock Text="States per key near obstacles" Style="{StaticResource Caption}" ToolTip="Multi-state retry splits keys by projected rows. Two uses the 3-frame row, four also uses the 8-frame row."/>
+                                            <TextBlock Text="{ui:Tr Params.SlotsLabel}" Style="{StaticResource Caption}" ToolTip="{ui:Tr Params.SlotsNote}"/>
                                         </DockPanel>
                                         <DockPanel>
                                             <TextBox x:Name="RouteCount" ui:GuidePanel.Topic="alternatives" ToolTipService.ShowOnDisabled="True" DockPanel.Dock="Right" Width="104" IsEnabled="{Binding CollectEqualSolutions}"
-                                                     AutomationProperties.Name="Maximum routes" ToolTip="Enable Collect routes to request 2 to 64 routes. Additional passes take extra time."/>
-                                            <CheckBox Content="Collect routes (max)" x:Name="CollectRoutes" ui:GuidePanel.Topic="alternatives" IsChecked="{Binding CollectEqualSolutions}" ToolTip="Collect alternative routes. Turns off multi-state retry and launch alignment."/>
+                                                     AutomationProperties.Name="{ui:Tr Params.RouteTarget}" ToolTip="{ui:Tr Params.RouteTargetTip}"/>
+                                            <CheckBox Content="{ui:Tr Params.Collect}" x:Name="CollectRoutes" ui:GuidePanel.Topic="alternatives" IsChecked="{Binding CollectEqualSolutions}" ToolTip="{ui:Tr Params.CollectTip}"/>
                                         </DockPanel>
                                         <TextBlock x:Name="CandidateHint" Style="{StaticResource DetailNote}"/>
                                     </StackPanel>
@@ -626,11 +634,11 @@
                                 <TextBlock x:Name="ParameterError" Foreground="{StaticResource ErrorColor}" TextWrapping="Wrap" Margin="0,0,0,7"
                                            Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                                 <DockPanel>
-                                    <Button x:Name="DoneSettings" ui:GuidePanel.Topic="help" Content="‹  Route" Click="Settings_Click" Style="{StaticResource SidebarAction}" MinHeight="36"
-                                            Width="88" Margin="0,0,10,0" ToolTip="Back to the route · Esc or Ctrl+,"/>
-                                    <Button x:Name="RunSettings" ui:GuidePanel.Topic="run" IsEnabled="{Binding IsEnabled, ElementName=RunButton}" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="Start search · F5 or Ctrl+Enter" AutomationProperties.Name="Start search" AutomationProperties.AcceleratorKey="F5">
+                                    <Button x:Name="DoneSettings" ui:GuidePanel.Topic="help" Content="{ui:Tr Setup.Back}" Click="Settings_Click" Style="{StaticResource SidebarAction}" MinHeight="36"
+                                            Width="88" Margin="0,0,10,0" ToolTip="{ui:Tr Setup.BackTip}"/>
+                                    <Button x:Name="RunSettings" ui:GuidePanel.Topic="run" IsEnabled="{Binding IsEnabled, ElementName=RunButton}" Style="{StaticResource Primary}" Click="ButtonStartSearch_Click" ToolTip="{ui:Tr Search.RunTip}" AutomationProperties.Name="{ui:Tr Search.Run}" AutomationProperties.AcceleratorKey="F5">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="Start search"/>
+                                            <TextBlock Text="{ui:Tr Search.Run}"/>
                                             <Border BorderBrush="#906523" CornerRadius="3" BorderThickness="1" Margin="10,0,0,0" Padding="5,0">
                                                 <TextBlock Text="F5" FontSize="12" VerticalAlignment="Center"/>
                                             </Border>
@@ -646,14 +654,14 @@
         <Border Grid.Row="2" Style="{StaticResource Section}" BorderThickness="0,1,0,0" Padding="20,4" Height="33">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource Caption}" Text="Nodes" Margin="20,0,8,0"/>
+                    <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Status.Nodes}" Margin="20,0,8,0"/>
                     <TextBlock x:Name="NodeCount" FontFamily="{StaticResource Numeric}" Text="—" VerticalAlignment="Center"
-                               ToolTip="Auto counts all passes. Sections counts queued states and precision probes. Its heat map shows queued states."/>
-                    <TextBlock Style="{StaticResource Caption}" Text="Time" Margin="24,0,8,0"/>
+                               ToolTip="{ui:Tr Status.NodesTip}"/>
+                    <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Status.Time}" Margin="24,0,8,0"/>
                     <TextBlock x:Name="Duration" FontFamily="{StaticResource Numeric}" Text="—" VerticalAlignment="Center"/>
                 </StackPanel>
                 <Ellipse x:Name="Signal" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0"/>
-                <TextBlock x:Name="Status" Text="Waiting for a map" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"
+                <TextBlock x:Name="Status" Text="{ui:Tr Status.Waiting}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>

@@ -50,8 +50,22 @@ public class TestPrecisionWindow
             Assert.Equal(field.FontSize, window.StartYField.FontSize);
             Assert.Equal(field.Padding, window.StartYField.Padding);
         }
+        window.StartYField.Text = "407.";
+        window.LanguagePicker.SelectedIndex = 1;
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.Equal("zh-CN", window.Language.GetSpecificCulture().Name);
+        Assert.Equal(window.Language, window.Guide.Language);
+        Assert.Equal("407.", window.StartYField.Text);
+        Assert.StartsWith("Segoe UI, Microsoft YaHei UI", window.Status.FontFamily.Source);
+        Assert.StartsWith("Consolas, Microsoft YaHei UI", window.SolutionText.FontFamily.Source);
+        Assert.Equal(window.Status.FontFamily, window.Guide.Query.FontFamily);
         window.StartYField.Text = "invalid";
         window.StartYField.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+        Assert.True(Validation.GetHasError(window.StartYField));
+        window.LanguagePicker.SelectedIndex = 0;
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.Equal("en-US", window.Language.GetSpecificCulture().Name);
+        Assert.Equal("invalid", window.StartYField.Text);
         Assert.True(Validation.GetHasError(window.StartYField));
         Assert.Equal((double)407.4f, search.StartY);
         window.StartYField.Text = "407.489990234375";
@@ -105,7 +119,46 @@ public class TestPrecisionWindow
         Assert.Equal("XA 2", inspector.XAValue.Text);
         Assert.Contains("407.399993896484375", inspector.YValue.Text);
         Capture(inspector, "precision-wpf-frames");
+        var report = window.SolutionText.Text;
+        var original = search.Strat;
+        var inputs = search.Macro;
+        inspector.Seek(1);
+        window.LanguagePicker.SelectedIndex = 1;
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.Equal(window.Language, inspector.Language);
+        Assert.Equal("Y · 双精度", inspector.Format.Text);
+        Assert.Equal(1, tracks[0].Frame);
+        Assert.Equal("逐帧看解", inspector.Title);
+        Assert.Contains("总帧数", window.SolutionText.Text);
+        Assert.Contains("自动", window.Status.Text);
+        Assert.Equal(inputs, search.Macro);
+        Assert.Same(search, window.DataContext);
+        Assert.Equal(original, search.Strat);
+        Assert.Same(tracks[0], inspector.Picker.SelectedItem);
+        window.LanguagePicker.SelectedIndex = 0;
+        Assert.Equal(report, window.SolutionText.Text);
+        Assert.Equal("Y · double", inspector.Format.Text);
         inspector.Close();
+
+        // Exercise the picker templates without depending on random alternative searches.
+        var pair = new[] { new FrameTrack(search.Candidates[0]), new FrameTrack(search.Candidates[0]) };
+        var compare = new FrameInspector(pair, 1, "tomo.jmap", window.ImageJMap.Source);
+        compare.Show();
+        compare.Filter.SelectedIndex = (int)FrameFilter.Change;
+        compare.Seek(2);
+        Call(compare.Compare, "OnClick");
+        compare.SyncPicker.SelectedIndex = 1;
+        window.LanguagePicker.SelectedIndex = 1;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Equal("结束对比", compare.Compare.Content);
+        Assert.Equal(1, compare.Picker.SelectedIndex);
+        Assert.Equal(1, compare.SyncPicker.SelectedIndex);
+        Assert.Equal("第 1 跳", compare.SyncPicker.SelectedItem);
+        Assert.Equal(2, pair[1].Frame);
+        Assert.Equal(FrameFilter.Change, pair[1].Filter);
+        Assert.Contains("次操作", pair[1].Label);
+        window.LanguagePicker.SelectedIndex = 0;
+        compare.Close();
 
         var alignment = new AlignmentWindow(search.CollisionMap, 410, search.StartY);
         Assert.Equal(window.StartYField.Text, alignment.StartBox.Text);
@@ -114,6 +167,19 @@ public class TestPrecisionWindow
         Assert.Contains("407.399993896484375", alignment.Actual.Text);
         Assert.Contains("407.489990234375", alignment.Actual.Text);
         Capture(alignment, "precision-wpf-alignment");
+        window.LanguagePicker.SelectedIndex = 1;
+        Assert.Equal(window.Language, alignment.Language);
+        Assert.Equal("定点调 YA", alignment.Title);
+        Assert.Equal(".49", alignment.TargetBox.Text);
+        Assert.Contains("407.489990234375", alignment.Actual.Text);
+        Assert.Contains("站稳", alignment.Status.Text);
+        alignment.XBox.Text = "-1";
+        Call(alignment.SolveButton, "OnClick");
+        for (int i = 0; i < 100 && alignment.CancelButton.IsEnabled; i++) await Task.Delay(10);
+        Assert.Equal(TextCatalog.Chinese.Format("Error.X", Map.WIDTH - 1), alignment.Status.Text);
+        window.LanguagePicker.SelectedIndex = 0;
+        Assert.Equal(TextCatalog.English.Format("Error.X", Map.WIDTH - 1), alignment.Status.Text);
+        Assert.Equal("-1", alignment.XBox.Text);
         alignment.Close();
 
         var macro = search.Macro;
@@ -180,6 +246,10 @@ public class TestPrecisionWindow
             Assert.Equal("Sections", guide.Query.Text);
             Assert.Equal("sections", Assert.IsType<GuideTopic>(guide.Entries.Items[0]).Id);
             Assert.NotEqual(chinese, GuideCatalog.UseChinese);
+            Assert.Equal(chinese ? 0 : 1, window.LanguagePicker.SelectedIndex);
+            Assert.True(window.ParameterError.IsVisible);
+            Assert.Equal(UiText.T("Error.Count"), window.ParameterError.Text);
+            Assert.Equal("invalid", window.AutoFirst.Text);
             guide.Query.Text = "not-in-guide";
             Assert.True(guide.Empty.IsVisible);
             Call(guide.ClearQuery, "OnClick");
@@ -222,9 +292,16 @@ public class TestPrecisionWindow
         Assert.True(window.RunButton.TranslatePoint(new Point(0, window.RunButton.ActualHeight),
             window.Sidebar).Y <= window.Sidebar.ActualHeight);
         Call(window, "SetBusy", true);
-        Call(window, "ShowProgress", "A* · apple timing", 3000);
+        Call(window, "ShowProgress", new SearchPhase("Progress.Apple"), 3000);
         Assert.False(window.BudgetTrack.IsVisible);
         Assert.Contains("no state limit", window.ProgressNote.Text);
+        Assert.True(window.LanguagePicker.IsEnabled);
+        window.LanguagePicker.SelectedIndex = 1;
+        Assert.Contains("苹果相位", window.PhaseLabel.Text);
+        Assert.Contains("不限状态数", window.ProgressNote.Text);
+        Assert.Equal("取消搜索", window.CancelSearch.Content);
+        Assert.False(window.Toolbar.IsEnabled);
+        window.LanguagePicker.SelectedIndex = 0;
         Assert.False(window.OpenSettings.IsEnabled);
         Click(window.CancelSearch);
         Assert.False(window.CancelSearch.IsEnabled);
@@ -269,7 +346,7 @@ public class TestPrecisionWindow
 
         Click(window.MazePreset);
         Call(window, "SetBusy", true);
-        Call(window, "ShowProgress", "A* · multi-state retry", 75_000_000);
+        Call(window, "ShowProgress", new SearchPhase("Progress.Multi"), 75_000_000);
         Assert.True(window.BudgetTrack.IsVisible);
         Assert.Equal(0.5, window.BudgetFill.ScaleX);
         Assert.True(await (Task<bool>)Call(window, "SolveAsync", CancellationToken.None, "")!);
@@ -363,6 +440,11 @@ public class TestPrecisionWindow
         Assert.Equal("3", model.NodesVisited);
         Assert.Contains("First pass", window.SolutionText.Text);
         Assert.DoesNotContain("Fine retry", window.SolutionText.Text);
+        window.LanguagePicker.SelectedIndex = 1;
+        Assert.Contains("首轮搜索", window.SolutionText.Text);
+        Assert.Contains("达到状态数上限", window.Status.Text);
+        Assert.Equal(14, window.ApplePicker.SelectedIndex);
+        window.LanguagePicker.SelectedIndex = 0;
         Assert.False(window.CopyMacroButton.IsEnabled);
         Click(window.OpenSettings);
         Assert.True(window.TuningScroll.IsVisible);
@@ -549,6 +631,12 @@ public class TestPrecisionWindow
         Assert.Same(b, inspector.Plot.MapImage);
         Assert.Same(b, inspector.Loupe.MapImage);
         Assert.Equal("Apple 15 · B", inspector.AppleReadout.Text);
+        window.LanguagePicker.SelectedIndex = 1;
+        Assert.Equal("苹果 15 · B", inspector.AppleReadout.Text);
+        Assert.Contains("可用起始相位", window.SolutionText.Text);
+        Assert.Contains("14–28", window.SolutionText.Text);
+        Assert.Same(b, inspector.Plot.MapImage);
+        window.LanguagePicker.SelectedIndex = 0;
         Capture(inspector, "apple-wpf-frames");
         inspector.Seek(0);
         Assert.Same(a, inspector.Loupe.MapImage);
@@ -865,8 +953,8 @@ public class TestPrecisionWindow
         var thread = new Thread(() =>
         {
             bool ownsApplication = Application.Current == null;
-            Application app = Application.Current ?? new App();
-            if (ownsApplication) ((App)app).InitializeComponent();
+            // Load the window resources without applying or changing the user's language preference.
+            Application app = Application.Current ?? new Application();
             if (!app.Resources.MergedDictionaries.Any(d =>
                     d.Source?.OriginalString.EndsWith("Jump_Bruteforcer/UI/Workbench.xaml") == true))
             {

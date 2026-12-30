@@ -33,6 +33,13 @@ public class TestGuide
 
     [Theory]
     [InlineData("sections", "sections")]
+    [InlineData("分段搜索", "sections")]
+    [InlineData("标准重搜", "sections")]
+    [InlineData("多候选重试", "multi")]
+    [InlineData("自动调起跳 YA", "launch")]
+    [InlineData("允许 A/D（DT）", "nudge")]
+    [InlineData("自适应多轮优化", "adaptive")]
+    [InlineData("Float32（Y、VY）", "float")]
     [InlineData("换XA", "xa")]
     [InlineData("贴墙", "xa")]
     [InlineData("YA", "ya")]

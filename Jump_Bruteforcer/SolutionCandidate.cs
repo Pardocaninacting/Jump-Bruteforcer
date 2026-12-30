@@ -54,15 +54,14 @@ namespace Jump_Bruteforcer
         public int Variants { get; set; } = 1;
 
         /// <summary>How the candidate is listed in the UI. Kept short: the structure can be long.</summary>
-        public string Label
+        public string Label => FormatLabel(UI.TextCatalog.English);
+
+        internal string FormatLabel(UI.TextCatalog text)
         {
-            get
-            {
-                int actions = Effort.Actions;
-                return $"#{Index}  {Frames}f" + (FrameDelta > 0 ? $" (+{FrameDelta}f)" : "")
-                    + $"  {actions} key action" + (actions == 1 ? "" : "s")
-                    + (Variants > 1 ? $"  ({Variants} spellings)" : "");
-            }
+            int actions = Effort.Actions;
+            return $"#{Index}  {Frames}f" + (FrameDelta > 0 ? $" (+{FrameDelta}f)" : "")
+                + text.Format(actions == 1 ? "Route.Actions" : "Route.ActionsMany", actions)
+                + (Variants > 1 ? text.Format("Route.Variants", Variants) : "");
         }
     }
 }

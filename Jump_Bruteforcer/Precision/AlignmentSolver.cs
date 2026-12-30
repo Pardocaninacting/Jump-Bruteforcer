@@ -1,9 +1,11 @@
+using static Jump_Bruteforcer.UI.UiText;
 using static Jump_Bruteforcer.Input;
 
 namespace Jump_Bruteforcer.Precision;
 
 internal sealed record AlignmentJump(int Number, string Kind, int Press, int Release, int End, double EndY)
 {
+    public string DisplayKind => T("Kind." + Kind);
     public string ExactEndY => AlignmentSolver.FormatY(EndY);
 }
 internal readonly record struct AlignmentFrame(float Y, float Speed, bool AtRest);
@@ -113,7 +115,7 @@ internal static class AlignmentSolver
         {
             bool ground = column.Ground(y), stable = v == 0 && column.Stable(y);
             if ((!ground && !doubleAvailable) || (restOnly && !stable))
-                throw new InvalidOperationException("Invalid launch during replay.");
+                throw InvalidOperation("Error.Launch");
             int press = keys.Count + 1, release = press + link.Hold - 1;
             v = AlignmentColumn.Launch(ground);
             doubleAvailable = ground;
@@ -121,14 +123,14 @@ internal static class AlignmentSolver
             {
                 keys.Add((t == press ? Jump : Neutral) | (t == release ? Release : Neutral));
                 if (!column.Step(ref y, ref v, t == release))
-                    throw new InvalidOperationException($"Replay stopped at frame {t}.");
+                    throw InvalidOperation("Error.Stopped", t);
                 frames.Add(new(y, v, v == 0 && column.Stable(y)));
             }
             jumps.Add(new(jumps.Count + 1, stable ? "Ground" : ground ? "Early" : "Double",
                 press, release, link.Frames, y));
         }
         if (y != target || v != 0 || !column.Stable(y))
-            throw new InvalidOperationException("Replay did not stabilize at the target.");
+            throw InvalidOperation("Error.Stable");
         return new(keys, jumps, frames);
     }
 }

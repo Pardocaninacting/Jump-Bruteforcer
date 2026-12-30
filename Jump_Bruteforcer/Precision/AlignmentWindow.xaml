@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:Jump_Bruteforcer.UI"
-        Style="{StaticResource WorkbenchWindow}" Title="Precise Y alignment" PreviewKeyDown="Alignment_KeyDown" WindowStartupLocation="CenterOwner"
+        Style="{StaticResource WorkbenchWindow}" Title="{ui:Tr Align.Title}" PreviewKeyDown="Alignment_KeyDown" WindowStartupLocation="CenterOwner"
         Width="800" Height="660" MinWidth="710" MinHeight="566">
     <Grid Background="{StaticResource Inset}">
         <Grid.RowDefinitions>
@@ -11,34 +11,34 @@
         <Border Style="{StaticResource Section}" Padding="24,18">
             <StackPanel>
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Guide  ·  F1" Click="Guide_Click" ToolTip="Read about exact targets, landing and rest."/>
+                    <Button DockPanel.Dock="Right" Content="{ui:Tr Align.Guide}" Click="Guide_Click" ToolTip="{ui:Tr Align.GuideTip}"/>
                     <ui:BrandLockup LogoSize="36" FontSize="19"/>
-                    <TextBlock Style="{StaticResource Heading}" Margin="18,0,0,0" Text="Precise Y alignment"/>
+                    <TextBlock Style="{StaticResource Heading}" Margin="18,0,0,0" Text="{ui:Tr Align.Title}"/>
                 </DockPanel>
-                <TextBlock Style="{StaticResource Caption}" Text="Stay at one X on a solid floor with normal gravity. Cactus and A/D are disabled." Margin="0,8,0,16"/>
+                <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Align.Note}" Margin="0,8,0,16"/>
                 <Grid x:Name="Fields">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,12,0">
-                        <TextBlock Style="{StaticResource Caption}" Text="Fixed X" Margin="0,0,0,6"/>
-                        <TextBox x:Name="XBox" TextChanged="Changed" AutomationProperties.Name="Fixed X"/>
+                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Align.X}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="XBox" TextChanged="Changed" AutomationProperties.Name="{ui:Tr Align.X}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                        <TextBlock Style="{StaticResource Caption}" Text="Start Y at rest" Margin="0,0,0,6"/>
-                        <TextBox x:Name="StartBox" TextChanged="Changed" AutomationProperties.Name="Start Y"/>
+                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Align.Start}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="StartBox" TextChanged="Changed" AutomationProperties.Name="{ui:Tr Route.StartY}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Style="{StaticResource Caption}" Text="Target Y or fractional part" Margin="0,0,0,6"/>
-                        <TextBox x:Name="TargetBox" TextChanged="Changed" AutomationProperties.Name="Target Y or fractional part"
-                                 ToolTip="For a start Y of 407.4, enter .49 or 407.49."/>
+                        <TextBlock Style="{StaticResource Caption}" Text="{ui:Tr Align.Target}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="TargetBox" TextChanged="Changed" AutomationProperties.Name="{ui:Tr Align.Target}"
+                                 ToolTip="{ui:Tr Align.TargetTip}"/>
                     </StackPanel>
                 </Grid>
                 <TextBlock x:Name="Actual" Margin="0,8,0,16" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
                 <DockPanel>
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                        <Button Content="Cancel" x:Name="CancelButton" IsEnabled="False" Click="Cancel_Click" Margin="0,0,8,0"/>
-                        <Button Content="Find fewest jumps" x:Name="SolveButton" IsDefault="True" Style="{StaticResource Primary}" Click="Solve_Click"/>
+                        <Button Content="{ui:Tr Common.Cancel}" x:Name="CancelButton" IsEnabled="False" Click="Cancel_Click" Margin="0,0,8,0"/>
+                        <Button Content="{ui:Tr Align.Solve}" x:Name="SolveButton" IsDefault="True" Style="{StaticResource Primary}" Click="Solve_Click"/>
                     </StackPanel>
-                    <CheckBox x:Name="RestOnly" VerticalAlignment="Center" Content="Single jumps only · settle after each jump"
+                    <CheckBox x:Name="RestOnly" VerticalAlignment="Center" Content="{ui:Tr Align.Rest}"
                               Checked="Changed" Unchecked="Changed"/>
                 </DockPanel>
             </StackPanel>
@@ -47,29 +47,29 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
             <TextBlock x:Name="Status" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <TextBox Grid.Row="1" x:Name="Notation" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="76" MinHeight="36"
-                     Background="{StaticResource Surface}" VerticalScrollBarVisibility="Auto" Margin="0,10,0,12" AutomationProperties.Name="Jump sequence"/>
+                     Background="{StaticResource Surface}" VerticalScrollBarVisibility="Auto" Margin="0,10,0,12" AutomationProperties.Name="{ui:Tr Align.Sequence}"/>
             <DataGrid Grid.Row="2" x:Name="Timing" IsReadOnly="True" AutoGenerateColumns="False"
-                      CanUserSortColumns="False" CanUserReorderColumns="False" AutomationProperties.Name="Jump timings">
+                      CanUserSortColumns="False" CanUserReorderColumns="False" AutomationProperties.Name="{ui:Tr Align.Timings}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="#" Binding="{Binding Number}" Width="44"/>
-                    <DataGridTextColumn Header="Launch" Binding="{Binding Kind}" Width="94"/>
-                    <DataGridTextColumn Header="Press" Binding="{Binding Press}" Width="72"/>
-                    <DataGridTextColumn Header="Release" Binding="{Binding Release}" Width="82"/>
-                    <DataGridTextColumn Header="End frame" Binding="{Binding End}" Width="98"/>
-                    <DataGridTextColumn Header="Y at end of segment" Binding="{Binding ExactEndY}" Width="*" MinWidth="240"/>
+                    <DataGridTextColumn Header="{ui:Tr Align.Launch}" Binding="{Binding DisplayKind}" Width="94"/>
+                    <DataGridTextColumn Header="{ui:Tr Align.Press}" Binding="{Binding Press}" Width="72"/>
+                    <DataGridTextColumn Header="{ui:Tr Align.Release}" Binding="{Binding Release}" Width="82"/>
+                    <DataGridTextColumn Header="{ui:Tr Align.End}" Binding="{Binding End}" Width="98"/>
+                    <DataGridTextColumn Header="{ui:Tr Align.EndY}" Binding="{Binding ExactEndY}" Width="*" MinWidth="240"/>
                 </DataGrid.Columns>
             </DataGrid>
         </Grid>
         <Border Grid.Row="2" Style="{StaticResource Section}" Padding="24,14" BorderThickness="0,1,0,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                    <Button x:Name="InspectButton" Content="Inspect frames" Margin="0,0,8,0" IsEnabled="False" Click="Inspect_Click"/>
-                    <Button x:Name="CopySteps" Content="Copy timings" IsEnabled="False" Click="Copy_Click"/>
-                    <Button x:Name="CopyMacro" Content="Copy macro" IsEnabled="False" Click="Copy_Click" Margin="8,0"/>
-                    <Button Content="Close" IsCancel="True"/>
+                    <Button x:Name="InspectButton" Content="{ui:Tr Result.Inspect}" Margin="0,0,8,0" IsEnabled="False" Click="Inspect_Click"/>
+                    <Button x:Name="CopySteps" Content="{ui:Tr Align.Copy}" IsEnabled="False" Click="Copy_Click"/>
+                    <Button x:Name="CopyMacro" Content="{ui:Tr Result.Copy}" IsEnabled="False" Click="Copy_Click" Margin="8,0"/>
+                    <Button Content="{ui:Tr Common.Close}" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                           Text="Early = press before settling. Wait through the last end frame."/>
+                           Text="{ui:Tr Align.EarlyNote}"/>
             </DockPanel>
         </Border>
     </Grid>

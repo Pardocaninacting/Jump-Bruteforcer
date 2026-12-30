@@ -1,3 +1,5 @@
+using static Jump_Bruteforcer.UI.UiText;
+
 namespace Jump_Bruteforcer
 {
     internal readonly record struct PathLink(int ParentIndex, Input Input);
@@ -73,7 +75,7 @@ namespace Jump_Bruteforcer
             }
             if (Count == int.MaxValue)
             {
-                throw new InvalidOperationException("The path link store reached the Int32 node-index limit.");
+                throw InvalidOperation("Error.Index");
             }
 
             int nodeIndex = Count;
