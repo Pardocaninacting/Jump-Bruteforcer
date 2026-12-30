@@ -12,7 +12,7 @@ The map shows where the player's center can move. Obstacles are expanded by the 
 
 ## Usage
 
-1. Choose **Import map** and open a JMAP, CMAP or GM82 `instances.txt` file.
+1. Drop a single map onto the welcome screen or use **Import map** (Ctrl+O) to open a JMAP, CMAP or GM82 `instances.txt` file.
 2. Left-click the map to place the start (circle) and right-click to place the goal (diamond). Use **Route** to enter exact coordinates and initial vertical speed.
 3. Keep **Auto** for a first attempt or choose a [manual preset](#search-presets). Press **F5** or click **Start search**. A percentage shows the share of the state budget used. Time per state varies. **Cancel search** stops the current job.
 4. Select text in **Solution** to copy individual inputs, or choose **Copy macro** to export the selected route to the clipboard. Use the expand button beside **Copy macro** for long routes. Short windows open successful results at full sidebar height. Choose **Setup** or press Esc to return. Editing a route or changing maps clears the previous result.

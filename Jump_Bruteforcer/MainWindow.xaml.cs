@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         DataContext = search;
         foreach (var field in new[] { StartXField, StartYField, GoalXField, GoalYField, SpeedField })
             field.TextChanged += RouteEdited;
+        RefreshWorkspace();
     }
 
     // An invalid edit cannot reach the numeric binding but still invalidates the old macro.
@@ -63,8 +64,10 @@ public partial class MainWindow : Window
     private Func<string>? statusText;
     private double? durationSeconds;
 
-    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        HeaderBrand.Wordmark.Visibility = e.NewSize.Width < 1090 ? Visibility.Collapsed : Visibility.Visible;
+    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshBrand(e.NewSize.Width);
+
+    private void RefreshBrand(double width) =>
+        HeaderBrand.Wordmark.Visibility = ShowIf(width >= 1070 || DocumentTools.Visibility != Visibility.Visible);
 
     private void RefreshLanguage()
     {
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
         statusText = message;
         Status.Text = message();
         Status.ToolTip = Status.Text;
+        StatusBar.Visibility = Visibility.Visible;
         Signal.Fill = (Brush)FindResource(color);
     }
 
@@ -162,6 +166,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        Layers.Visibility = Metrics.Visibility = Visibility.Collapsed;
         ResetWalls();
         PresentAdvice(null);
         ViaInspect.Visibility=Visibility.Collapsed;
@@ -198,13 +203,16 @@ public partial class MainWindow : Window
         search.CollisionMap = map.CollisionMap;
         if (!map.HasJtoolObjects) search.UseJtoolPhysics = false;
         VineMode.Visibility = map.HasJtoolObjects ? Visibility.Visible : Visibility.Collapsed;
+        ArrangeSpeedField(mapB != null);
         AppleRow.Visibility = mapB == null ? Visibility.Collapsed : Visibility.Visible;
         UpdateMapImage();
         if (map.hasPlayerStart) (search.StartX, search.StartY) = map.PlayerStart;
         if (map.hasWarp) (search.GoalX, search.GoalY) = map.Warp;
         RefreshSetup();
         Welcome.Visibility = Visibility.Collapsed;
-        MapHost.Visibility = ZoomTools.Visibility = Visibility.Visible;
+        showPresets = false;
+        MapHost.Visibility = Visibility.Visible;
+        RefreshWorkspace();
         viewport.Fit();
         ApplyViewport();
         AlignmentButton.IsEnabled = RunButton.IsEnabled = true;
@@ -216,7 +224,12 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog { DefaultExt = ".jmap", Filter = T("Map.Filter") };
         if (dialog.ShowDialog(this) != true) return;
-        try { ShowMap(Parser.Parse(Path.GetExtension(dialog.FileName), File.ReadAllText(dialog.FileName)), dialog.SafeFileName); }
+        ImportMap(dialog.FileName);
+    }
+
+    private void ImportMap(string file)
+    {
+        try { ShowMap(Parser.Parse(Path.GetExtension(file), File.ReadAllText(file)), Path.GetFileName(file)); }
         catch (Exception ex) when (ex is FormatException or OverflowException or IndexOutOfRangeException)
         {
             MessageBox.Show(this, T("Map.BadFormat"), T("Map.Error"));
@@ -260,6 +273,8 @@ public partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
+        if (value) Probe.Visibility = Visibility.Collapsed;
+        UpdateReadout();
         if (value)
         {
             CloseGuide(false);
@@ -273,7 +288,8 @@ public partial class MainWindow : Window
         CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         RunButton.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
         // LayoutResult needs the available height when the worker returns, even during progress.
-        SolutionPanel.Visibility = value ? Visibility.Hidden : Visibility.Visible;
+        SolutionPanel.Visibility = value ? Visibility.Hidden : ShowIf(mapA != null);
+        RefreshWorkspace();
         CancelSearch.IsEnabled = value;
         CancelSearch.Content = T("Search.Cancel");
         RefreshSetup();
@@ -304,6 +320,7 @@ public partial class MainWindow : Window
             int visited = monitor.Visited;
             ShowProgress(phase, visited);
             SetStatus(() => (room.Length > 0 ? T("Batch.Room", room) : "") + $"{PhaseLabel.Text} · {FileName.Text}", "Accent");
+            Metrics.Visibility = Visibility.Visible;
             NodeCount.Text = visited.ToString("N0");
             durationSeconds = elapsed.Elapsed.TotalSeconds;
             Duration.Text = T("Status.Duration", durationSeconds);
@@ -335,6 +352,7 @@ public partial class MainWindow : Window
         ExpandSolution(false);
         UpdateFrameDots();
         NodeCount.Text = long.TryParse(search.NodesVisited, out var count) ? count.ToString("N0") : search.NodesVisited;
+        Layers.Visibility = Metrics.Visibility = Visibility.Visible;
         VisitsView.IsEnabled = HeuristicView.IsEnabled = true;
         VisitsView.IsChecked = true;
         SolutionText.ScrollToHome();
@@ -510,16 +528,6 @@ public partial class MainWindow : Window
         MoveSelection(Mouse.GetPosition(MapHost));
     }
 
-    private void MapToolbarResized(object sender, SizeChangedEventArgs e)
-    {
-        bool narrow = e.NewSize.Width < 968;
-        Grid.SetColumn(ZoomTools, narrow ? 0 : 1);
-        ZoomTools.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        Grid.SetRow(ReadoutArea, narrow ? 1 : 0);
-        Grid.SetColumnSpan(ReadoutArea, narrow ? 3 : 1);
-        ReadoutArea.Margin = narrow ? new Thickness(0, 6, 0, 0) : default;
-    }
-
     private void ApplyViewport()
     {
         ApplyTransform();
@@ -673,6 +681,12 @@ public partial class MainWindow : Window
         }
         if(e.Key==Key.Escape&&pickingVia){StopVia();e.Handled=true;return;}
         var modifiers = Keyboard.Modifiers;
+        if (e.Key == Key.O && modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && CanImport) ButtonSelectJMap_Click(sender, e);
+            return;
+        }
         if ((e.Key == Key.F5 && modifiers == ModifierKeys.None) ||
             (e.Key == Key.Enter && modifiers == ModifierKeys.Control))
         {
@@ -705,6 +719,9 @@ public partial class MainWindow : Window
         else if (SettingsPanel.IsVisible && !NudgeCost.IsDropDownOpen && !Slots.IsDropDownOpen && !AutoFloat.IsDropDownOpen &&
             !AutoRefine.IsDropDownOpen) ShowSettings(false);
         else if (expandedResult && !RoutePicker.IsDropDownOpen) ExpandSolution(false);
+        else if (WallOpen && !WallMode.IsDropDownOpen && !ViaXA.IsDropDownOpen && !ApplePicker.IsDropDownOpen &&
+                 !RoutePicker.IsDropDownOpen && !AdviceMode.IsDropDownOpen && !SettingsPanel.IsVisible) WallClose(sender,e);
+        else if (!busy && mapA == null && showPresets && !SettingsPanel.IsVisible) ToggleStartOptions(sender,e);
         else return;
         e.Handled = true;
     }
@@ -796,7 +813,7 @@ public partial class MainWindow : Window
         bool visible = (MapHost.IsMouseOver || selection != null) && hit.HasValue &&
                        new Rect(MapHost.RenderSize).Contains(cursor);
         Probe.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        ClickLegend.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        UpdateReadout();
         if (!visible || hit is not MapPick raw) return;
 
         var pick = selection?.Pick ?? new MapPick(raw.X, search.Physics.Store(raw.StartY));

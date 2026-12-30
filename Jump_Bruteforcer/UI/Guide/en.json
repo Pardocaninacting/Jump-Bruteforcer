@@ -15,7 +15,7 @@
         {
           "id": "load",
           "label": "Import map",
-          "body": "Open a .jmap, .cmap or GM82 instances.txt file. If the map has a player start and a warp, their coordinates fill in automatically. Check both markers when one is missing."
+          "body": "Drop one .jmap, .cmap or GM82 instances.txt file into the window, or press Ctrl+O to open it. If the map has a player start and a warp, their coordinates fill in automatically. Check both markers when one is missing."
         },
         {
           "id": "run",
@@ -79,6 +79,18 @@
           "label": "Apple start tick",
           "body": "Choose the clock on the first input. A covers ticks 0–14 and B covers 15–29, repeating every 30 frames. Fixed A or B freezes a sprite. The result lists which starting ticks work. A macro cannot set the room clock.",
           "example": "An animated apple may require a more expensive timed search."
+        },
+        {
+          "id": "waypoint",
+          "label": "Waypoint and suggestions",
+          "body": "In Auto, choose Waypoint and click a platform or drag a rectangle. Set XA, standing or double jump requirements, then press F5. Clear removes the constraint.",
+          "example": "Suggestions use a limited sample of jumps. Full replay passed means the current route matches the suggestion. Use Set waypoint to edit it. Try first wall can miss solutions."
+        },
+        {
+          "id": "walls",
+          "label": "XA changes and walls",
+          "body": "Choose XA above the map. Select XA 0, 1 or 2 to see possible walls. Arrows show the approach direction. X is the player position after contact. A candidate may be unreachable.",
+          "example": "On Route, use the arrows to step through changes and select the frame to inspect it. A dashed path reaches the waypoint only. Press Esc to return to the suggestion or waypoint."
         },
         {
           "id": "layers",

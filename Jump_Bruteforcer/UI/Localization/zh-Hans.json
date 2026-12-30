@@ -686,7 +686,7 @@
   "Suggest.HowTry": "从起点试用推荐条件，最多用剩余粗网格预算中的 2000 万状态。接不上则继续常规重试。",
   "Suggest.No": "不试跳，也不推荐必经区。",
   "Suggest.Already": "已手动指定必经区，暂不推荐。",
-  "Suggest.Gate": "建议  ·  X {0}–{1}   Y {2}   XA {3} 站稳",
+  "Suggest.Gate": "建议 · X{0}–{1}  Y{2}  XA{3} 站稳",
   "Suggest.Hint": "往 Y{0} 平台试跳，只有 XA{1} 接上过（{2}/{3} 个起跳 YA）",
   "Suggest.Detail": "搜索前沿在 ({0}, {1})。从候选平台向 X{2}–{3}、Y{4} 试跳，三个 XA 各试 {5} 个起跳 YA。样本只看直接一跳，不证明其它 XA 无法通过。",
   "Suggest.Pending": "局部试跳",
@@ -715,7 +715,7 @@
   "Walls.Nudge": "含 A/D 微移",
   "Walls.Other": "其它换相",
   "Walls.Rows": "碰撞行取移动前的 Y。帧末坐标为 ({0}, {1})。",
-  "Walls.At": "XA{0} → {1}    {2}   X{3}   Y{4}",
+  "Walls.At": "XA{0} → {1}   {2}   X{3}  Y{4}",
   "Walls.Hide": "收起换相信息",
   "Walls.None": "未发现对应墙面",
   "Walls.NoChange": "这条路线全程保持同一 XA",
@@ -726,5 +726,8 @@
   "Walls.First": "试用建议 · 首个换相点",
   "Walls.FirstHelp": "实验选项。需要绕行时，每个中间 XA 先只试最早搜到的换相墙，再从真实落地状态试下一跳。可能漏掉其它路线。",
   "Walls.Show": "查看换相",
-  "Walls.Pick": "选择 XA0、1 或 2 查看候选墙面"
+  "Walls.Pick": "选择 XA0、1 或 2 查看候选墙面",
+  "Home.Drop": "将地图拖到这里",
+  "Home.OptionsTip": "导入地图前显示或收起起终点与搜索预设。",
+  "Home.ImportTip": "导入地图 · Ctrl+O"
 }

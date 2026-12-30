@@ -15,6 +15,7 @@ public partial class MainWindow
     private void ToggleVia(object sender,RoutedEventArgs e)
     {
         if(busy||!autoMode||mapA==null)return;
+        if (WallOpen) WallClose(sender, e);
         CancelSelection();
         pickingVia=!pickingVia;
         RefreshVia();
@@ -59,7 +60,9 @@ public partial class MainWindow
         RefreshAdvice();
         ViaPick.IsEnabled=autoMode;
         ViaPick.ToolTip=autoMode?T("Via.Tip"):T("Via.Manual");
-        ViaPick.Content=pickingVia?T("Via.Cancel"):T("Via.Name");
+        ViaText.Text = pickingVia ? T("Via.Cancel") : T("Via.Name");
+        System.Windows.Automation.AutomationProperties.SetName(ViaPick, ViaText.Text);
+        RefreshMapTools();
         ViaBar.Visibility=autoMode&&(pickingVia||waypoint!=null)?Visibility.Visible:Visibility.Collapsed;
         ViaOptions.Visibility=pickingVia?Visibility.Collapsed:Visibility.Visible;
         ViaHint.Visibility=pickingVia?Visibility.Visible:Visibility.Collapsed;

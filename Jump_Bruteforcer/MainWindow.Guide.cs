@@ -23,6 +23,8 @@ public partial class MainWindow
         if (!Guide.IsKeyboardFocusWithin) returnFocus = Keyboard.FocusedElement as UIElement;
         MapColumn.Visibility = Visibility.Hidden;
         Guide.Visibility = Visibility.Visible;
+        Probe.Visibility = Visibility.Collapsed;
+        RefreshWorkspace();
         Guide.Open(id);
     }
 
@@ -32,6 +34,7 @@ public partial class MainWindow
         bool restore = Guide.IsKeyboardFocusWithin || GuideButton.IsKeyboardFocused;
         Guide.Visibility = Visibility.Collapsed;
         MapColumn.Visibility = Visibility.Visible;
+        RefreshWorkspace();
         if (restore && restoreFocus && returnFocus is { IsEnabled: true, IsVisible: true }) returnFocus.Focus();
         returnFocus = null;
     }

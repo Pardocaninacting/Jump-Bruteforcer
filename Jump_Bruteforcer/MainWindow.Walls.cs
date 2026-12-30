@@ -26,6 +26,7 @@ public partial class MainWindow
         atlas=null;faces=[];focus=0;
         WallBar.Visibility=AdviceWalls.Visibility=Visibility.Collapsed;
         WallOverlay.Children.Clear();
+        RefreshMapTools();
     }
 
     private void SelectWallTrail(){
@@ -49,7 +50,9 @@ public partial class MainWindow
     private void WallFocus(object sender,RoutedEventArgs e)=>OpenWalls(true);
     private void OpenWalls(bool chain){
         if(busy||mapA==null)return;
+        if (pickingVia) StopVia();
         WallBar.Visibility=Visibility.Visible;
+        RefreshMapTools();
         wallSync=true;
         int xa=waypoint?.XA??shownAdvice?.Pick?.Floor.XA??-1;
         WallMode.SelectedIndex=chain||wallPreview!=null||hasResults&&search.Candidates.Count!=0
@@ -60,6 +63,7 @@ public partial class MainWindow
     private void WallClose(object sender,RoutedEventArgs e){
         WallBar.Visibility=Visibility.Collapsed;
         WallOverlay.Children.Clear();
+        RefreshMapTools();
     }
     private void WallFilterChanged(object sender,SelectionChangedEventArgs e){
         if(wallSync||WallBar==null||WallOverlay==null||!WallOpen)return;

@@ -24,9 +24,11 @@ public partial class MainWindow
         if(!visible||shownAdvice?.Pick is not {} pick)return;
         var a=pick.Floor;
         AdviceArea.Text=T("Suggest.Gate",a.Left,a.Right,a.Top,a.XA);
-        AdviceEvidence.Text=T("Suggest.Hint",pick.Next.Top,a.XA,pick.Hits,pick.Samples);
+        string evidence=T("Suggest.Hint",pick.Next.Top,a.XA,pick.Hits,pick.Samples);
+        FitAdviceEvidence(evidence);
         AdviceEvidence.ToolTip=AdviceArea.ToolTip=T("Suggest.Detail",pick.X,pick.Y,
             pick.Next.Left,pick.Next.Right,pick.Next.Top,pick.Samples);
+        AdviceArea.ToolTip=AdviceEvidence.ToolTip=evidence + "\n" + AdviceEvidence.ToolTip;
         AdviceStatus.Text=T("Suggest."+(busy?shownAdvice.Attempted&&!shownAdvice.Confirmed?"Miss":autoPolicy.Guide is Guidance.Try or Guidance.FirstWall?"Working":"Pending":
             shownAdvice.Confirmed?"Good":shownAdvice.Attempted?"Miss":search.Candidates.Count>0?"Mismatch":"Local"));
         AdviceStatus.Foreground=(Brush)FindResource(!busy && shownAdvice.Confirmed?"StartColor":"GoalColor");
@@ -34,6 +36,23 @@ public partial class MainWindow
         AdviceFrame.Visibility=seek?Visibility.Visible:Visibility.Collapsed;
         if(seek)AdviceFrame.Content=T("Via.Inspect",search.SuggestedFrame);
         AdvicePin.Visibility=HideAdvice.Visibility=busy?Visibility.Collapsed:Visibility.Visible;
+    }
+
+    private void AdviceEvidenceResized(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged && shownAdvice?.Pick is {} p)
+            FitAdviceEvidence(T("Suggest.Hint", p.Next.Top, p.Floor.XA, p.Hits, p.Samples));
+    }
+
+    private void FitAdviceEvidence(string text)
+    {
+        if (shownAdvice?.Pick is not {} p) return;
+        AdviceEvidence.Text = AdviceEvidence.ActualWidth switch
+        {
+            < 115 => $"Y{p.Next.Top} · {p.Hits}/{p.Samples}",
+            < 320 => $"XA{p.Floor.XA} → Y{p.Next.Top} · {p.Hits}/{p.Samples}",
+            _ => text
+        };
     }
 
     private void AdvicePinClick(object sender,RoutedEventArgs e)

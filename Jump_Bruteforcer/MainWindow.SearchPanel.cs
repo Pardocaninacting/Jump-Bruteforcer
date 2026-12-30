@@ -111,6 +111,11 @@ public partial class MainWindow
 
     private void ShowSettings(bool open)
     {
+        if (open && mapA == null)
+        {
+            showPresets = true;
+            RefreshWorkspace();
+        }
         if (open) ShowAutoSettings();
         else if (autoMode && invalidParameter != null) LoadAutoLimits();
         SettingsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
@@ -137,10 +142,10 @@ public partial class MainWindow
     private void SidebarResized(object sender, SizeChangedEventArgs e)
     {
         bool compact = e.NewSize.Height < 600;
-        RoutePanel.Padding = compact ? new Thickness(18, 5, 18, 8) : new Thickness(18, 12, 18, 15);
-        SetupPanel.Padding = compact ? new Thickness(18, 7, 18, 9) : new Thickness(18, 13, 18, 16);
+        RoutePanel.Padding = compact ? new Thickness(16, 5, 16, 8) : new Thickness(16, 12, 16, 12);
+        SetupPanel.Padding = compact ? new Thickness(16, 6, 16, 8) : new Thickness(16, 12, 16, 14);
         PresetBar.Margin = compact ? new Thickness(0, 5, 0, 6) : new Thickness(0, 10, 0, 10);
-        SolutionPanel.Margin = ProgressPanel.Margin = compact ? new Thickness(18, 7, 18, 6) : new Thickness(18, 14, 18, 16);
+        SolutionPanel.Margin = ProgressPanel.Margin = compact ? new Thickness(16, 7, 16, 6) : new Thickness(16, 12, 16, 12);
     }
 
     private void ResultResized(object sender, SizeChangedEventArgs e) => LayoutResult();
@@ -150,7 +155,8 @@ public partial class MainWindow
         // Leave room for the action row even when there is no space for a full line of notation.
         bool compact = !expandedResult && SolutionPanel.ActualHeight < (search.Candidates.Count > 1 ? 145 : 90);
         bool link = compact && hasResults && SolutionPanel.ActualHeight >= 66;
-        SolutionText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        InspectButton.Visibility = CopyMacroButton.Visibility = ShowIf(hasResults && search.Candidates.Count > 0);
+        SolutionText.Visibility = ShowIf(!compact && hasResults);
         SolutionHint.Visibility = !compact && !hasResults ? Visibility.Visible : Visibility.Collapsed;
         RoutePicker.Visibility = !compact && hasResults && search.Candidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         CompactResult.Visibility = link ? Visibility.Visible : Visibility.Collapsed;
