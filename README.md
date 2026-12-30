@@ -56,7 +56,7 @@ For a narrow jump in a Float32 game, import the map, keep its start and warp, se
 
 Use **Waypoint** in Auto to require a visit to a floor or area. Click a floor to select its span or drag a box. Set an XA, require a landing with **Stand**, or require an available double jump on entry. The route must reach both the waypoint and the final goal in one continuous replay.
 
-Choose **XA** to view possible wall contacts or step through changes on a replayed route. A partial route confirms only the approach to a waypoint. **Try first wall** is experimental and can miss solutions that use a different wall.
+Choose **XA** to view possible wall contacts or step through changes on a replayed route. A partial route confirms only the approach to a waypoint. Auto suggests waypoints by default. Trying a suggestion is optional and uses the existing search budget.
 
 **Waypoint advice** can suggest a platform and XA when coarse retries stall. The samples show which approaches worked locally. They do not prove that every route must go through that platform. **Try suggestions automatically** spends up to 20M unused coarse states testing a suggestion. A manual waypoint takes precedence.
 
@@ -75,6 +75,8 @@ Choose **XA** to view possible wall contacts or step through changes on a replay
 **After solving** defaults to reducing key changes and trying to save frames. Adaptive passes revisit dense inputs and recently edited sections. Select fixed length to keep the frame count, or disable extra refinement to keep the initial solution with ordinary input simplification. Replanning can replace long detours and has a separate state allowance. Screening skips turns that appear necessary given the next landing, jump or horizontal alignment. Disabling it can find more shortcuts at a higher cost.
 
 Auto can shorten a detour that returns to the same floor and horizontal alignment. It replays the remaining inputs to catch even small differences in landing Y. To experiment with another way back, open **Inspect frames**, select a frame on the floor and choose **Edit segment** on supported static maps.
+
+**A/D for setup only** allows a nudge while approaching a launch point in the Precision pass, including after an earlier landing. Adaptive retry may try a single tap on solid ground before the first jump. Turn off A/D if the target game lacks d-trick support.
 
 Check **Solution** before exporting. **Verified in Double only** means the solver reached the goal in Double and the same inputs failed in Float32. Verify the precision and engine rules for your game. The pass log and refinement timings follow the inputs. **Nodes** counts work across Auto passes. **Visits** shows the final pass, and for Sections it covers queued positions. A limit or an exhausted grid can still leave valid routes undiscovered.
 
@@ -204,6 +206,8 @@ the main emulator format. Replay precision depends on the game's physics.
 In **Inspect frames**, select **XA change** and press **Shift+←** or **Shift+→** to step between changes. Each event shows the previous and new XA, calculated from the recorded positions.
 
 After either search, choose **Inspect frames**. Press **?** to show shortcuts. F000 is the initial state. Each later frame shows the position after applying the inputs in that column. J and R mark jump press and release, including both on one frame. A/D lanes appear when a route uses nudges.
+
+Click **Arrival** or **Settled** below the map to jump to the first frame that reaches the target or the first frame standing there with zero vertical speed and the double jump available. A single button appears when the two coincide. Warp entry ends the replay. The inspector never adds frames to wait for a landing.
 
 ![Frame 236 on ex_hades with the full route, a 4× view of the jump and the input timeline](docs/images/frames.png)
 

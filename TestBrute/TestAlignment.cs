@@ -19,7 +19,7 @@ public class TestAlignment
         Assert.False(AlignmentWindow.ParseY("343.4", "NaN", out _, out _));
     }
     // A 76-pixel opening, with optional obstacles. No external fixture required.
-    private static CollisionMap Column(int x = 385, int floor = 344, int ceiling = 267,
+    internal static CollisionMap Column(int x = 385, int floor = 344, int ceiling = 267,
         int obstacle = -1, CollisionType type = CollisionType.Killer)
     {
         var cells = new Dictionary<(int,int),CollisionType>();
@@ -70,6 +70,7 @@ public class TestAlignment
         var result = AlignmentSolver.Solve(map, 385, 343.4f, Target)!;
         var column = new AlignmentColumn(map, 385, 343.4f, Target);
         var track = new FrameTrack(result, 385, column, result.Notation(false));
+        Assert.Equal(new GoalTiming(32, 33), track.Timing);
         Assert.Equal((343 + 3277 / 32768f, 343 + 16383 / 32768f), track.RestBand);
         Assert.Equal(new[] { 1, 2, 6, 10 }, track.Events);
         Assert.Equal(result.Jumps[0].EndY, track.Points[5].Y);

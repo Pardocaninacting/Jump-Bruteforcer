@@ -35,6 +35,7 @@ namespace Jump_Bruteforcer
         public byte? AppleStart { get; init; }
         /// <summary>Bit t indicates a successful full replay at animated start tick t.</summary>
         public uint ValidAppleStarts { get; init; }
+        internal GoalTiming? Timing { get; set; }
         public int Frames { get; }
         /// <summary>Input changes, i.e. how many runs the notation is written in.</summary>
         public int Runs { get; }

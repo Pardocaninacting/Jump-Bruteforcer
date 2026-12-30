@@ -559,7 +559,6 @@
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Off}"/>
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Only}"/>
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Use}"/>
-                                                <ComboBoxItem Content="{ui:Tr Walls.First}"/>
                                             </ComboBox>
                                         </DockPanel>
                                         <TextBlock x:Name="AdviceNote" Style="{StaticResource DetailNote}"/>

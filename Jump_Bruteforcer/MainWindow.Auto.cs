@@ -122,7 +122,7 @@ public partial class MainWindow
         {
             MarkError(null);
             var p = autoPolicy;
-            AdviceMode.SelectedIndex=(int)p.Guide;
+            AdviceMode.SelectedIndex = p.Guide switch { Guidance.Off => 0, Guidance.Try => 2, _ => 1 };
             AutoFloat.SelectedIndex = p.FloatOnly ? 2 : p.FloatFallback ? 0 : 1;
             AutoNudge.IsChecked = AutoNudge.IsEnabled && p.SetupNudge && p.FloatFallback;
             AutoRefine.SelectedIndex = !p.Refine ? 3 : !p.Shorten ? 2 : p.Replan ? 1 : 0;
@@ -178,7 +178,8 @@ public partial class MainWindow
         // Preserve the preference while a map or physics choice prevents A/D.
         bool nudge = AutoNudge.IsEnabled ? AutoNudge.IsChecked == true : autoPolicy.SetupNudge;
         var next = new AutoPolicy(v[0], v[1], v[2], v[3], v[4], AutoFloat.SelectedIndex != 1, nudge, AutoFloat.SelectedIndex == 2,
-            AutoRefine.SelectedIndex != 3, AutoRefine.SelectedIndex is 0 or 1, replan, extra, AutoScreenTurns.IsChecked == true, AutoRepeat.IsChecked == true, Guide:(Guidance)Math.Max(0,AdviceMode.SelectedIndex));
+            AutoRefine.SelectedIndex != 3, AutoRefine.SelectedIndex is 0 or 1, replan, extra, AutoScreenTurns.IsChecked == true, AutoRepeat.IsChecked == true,
+            Guide: AdviceMode.SelectedIndex switch { 0 => Guidance.Off, 2 => Guidance.Try, _ => Guidance.Suggest });
         if (autoPolicy == next) return;
         autoPolicy = next;
         if (hasResults) ClearResult();

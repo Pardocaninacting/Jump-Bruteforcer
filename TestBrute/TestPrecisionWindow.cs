@@ -22,6 +22,8 @@ public class TestPrecisionWindow
     {
         LoadMap(window);
         await Dispatcher.Yield(DispatcherPriority.Loaded);
+        Assert.Equal(3, window.AdviceMode.Items.Count);
+        Assert.Equal(1, window.AdviceMode.SelectedIndex);
         var search = (Search)window.DataContext;
         Point floor = Screen(window, 410, 407.7);
         Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 430, 407.7)));
@@ -115,6 +117,10 @@ public class TestPrecisionWindow
         var tracks = search.Candidates.Select(candidate => new FrameTrack(candidate)).ToArray();
         var inspector = new FrameInspector(tracks, search.SelectedCandidateIndex, "tomo.jmap", window.ImageJMap.Source);
         inspector.Show();
+        Assert.True(inspector.Arrival.IsVisible);
+        Call(inspector.Arrival, "OnClick");
+        Assert.Equal(tracks[0].Timing!.Value.Arrival, tracks[0].Frame);
+        inspector.Seek(0);
         Assert.Equal("Y · double", inspector.Format.Text);
         Assert.Equal("XA 2", inspector.XAValue.Text);
         Assert.Contains("407.399993896484375", inspector.YValue.Text);
@@ -139,6 +145,32 @@ public class TestPrecisionWindow
         Assert.Equal(report, window.SolutionText.Text);
         Assert.Equal("Y · double", inspector.Format.Text);
         inspector.Close();
+
+        // Arrival and rest must remain independently seekable across language and size changes.
+        var columnMap = TestAlignment.Column();
+        var solution = AlignmentSolver.Solve(columnMap, 385, 343.4f, 343.489990234375f)!;
+        var column = new AlignmentColumn(columnMap, 385, 343.4f, 343.489990234375f);
+        var preciseTrack = new FrameTrack(solution, 385, column, solution.Notation(false));
+        var moments = new FrameInspector([preciseTrack], 0, "YA");
+        moments.Show();
+        Assert.True(moments.Arrival.IsVisible && moments.Settled.IsVisible);
+        Call(moments.Arrival, "OnClick");
+        Assert.Equal(32, preciseTrack.Frame);
+        Assert.Contains("F032", moments.Arrival.Content.ToString());
+        window.LanguagePicker.SelectedIndex = 1;
+        await Dispatcher.Yield(DispatcherPriority.DataBind);
+        Assert.Contains("站稳", moments.Settled.Content.ToString());
+        Call(moments.Settled, "OnClick");
+        Assert.Equal(33, preciseTrack.Frame);
+        Capture(moments, "goal-times-zh");
+        window.LanguagePicker.SelectedIndex = 0;
+        moments.Width = moments.MinWidth;
+        moments.Height = moments.MinHeight;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Contains("Settled", moments.Settled.Content.ToString());
+        Assert.True(moments.Settled.TranslatePoint(new Point(moments.Settled.ActualWidth, 0), moments.Plot).X <= moments.Plot.ActualWidth);
+        Capture(moments, "goal-times-en");
+        moments.Close();
 
         // Exercise the picker templates without depending on random alternative searches.
         var pair = new[] { new FrameTrack(search.Candidates[0]), new FrameTrack(search.Candidates[0]) };

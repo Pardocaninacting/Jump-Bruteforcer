@@ -97,6 +97,20 @@ public partial class FrameInspector : Window
         Notation.ToolTip = Notation.Text;
         Format.Text = track.Physics == PhysicsMode.Float32 ? T("Frame.Float") : T("Frame.Double");
         GoalLabel.Text = precise ? T("Frame.Target") + AlignmentSolver.FormatY(track.Points[^1].Y) : T("Frame.End");
+        GoalLabel.Visibility = precise || track.Timing == null ? Visibility.Visible : Visibility.Collapsed;
+        Arrival.Visibility = Settled.Visibility = Visibility.Collapsed;
+        if (track.Timing is { } timing)
+        {
+            Arrival.Visibility = Visibility.Visible;
+            Arrival.Content = $"{ArrivalLabel(timing)}  F{timing.Arrival:D3}";
+            Arrival.ToolTip = T(timing.Warp ? "Frame.WarpTip" : timing.Settled == null ? "Frame.UnsettledTip" :
+                timing.Settled == timing.Arrival ? "Frame.SettledTip" : "Frame.ArrivalTip");
+            if (timing.Settled is int rest && rest != timing.Arrival)
+            {
+                Settled.Visibility = Visibility.Visible;
+                Settled.Content = $"{T("Frame.Settled")}  F{rest:D3}";
+            }
+        }
         if (track.Alignment is { } alignment)
             Summary.Text = alignment.Jumps.Count == 1 ? T("Frame.One") : T("Frame.Jumps", alignment.Jumps.Count);
         else
@@ -111,6 +125,16 @@ public partial class FrameInspector : Window
                 Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(3, 0, 3, 0)
             });
         }
+    }
+
+    private static string ArrivalLabel(GoalTiming timing) => T(timing.Warp ? "Frame.Warp" :
+        timing.Settled == null ? "Frame.Unsettled" :
+        timing.Settled == timing.Arrival ? "Frame.ArrivedSettled" : "Frame.Arrival");
+
+    private void SeekGoalMoment(object sender, RoutedEventArgs e)
+    {
+        if (track.Timing is not { } timing) return;
+        Seek(sender == Settled && timing.Settled is int rest ? rest : timing.Arrival);
     }
 
     private void ToggleCompare(object sender, RoutedEventArgs e)
@@ -270,6 +294,11 @@ public partial class FrameInspector : Window
             Horizontal.Text = $"ΔX {point.X - previous.X:+0;-0;0} px";
             Vertical.Text = $"ΔY {CoordinateText.Signed(point.Y - previous.Y)} px";
             Vertical.ToolTip = Vertical.Text;
+            if (track.Timing is { } timing)
+            {
+                if (f == timing.Arrival) EventText.Text = ArrivalLabel(timing) + " · " + EventText.Text;
+                else if (f == timing.Settled) EventText.Text = T("Frame.Settled") + " · " + EventText.Text;
+            }
         }
         for (int i = 0; i < track.Lanes.Length; i++)
         {

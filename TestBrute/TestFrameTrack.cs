@@ -8,6 +8,38 @@ namespace TestBrute;
 public class TestFrameTrack
 {
     [Fact]
+    public void GoalContactAndLandingMayHaveTheSameCoordinates()
+    {
+        // The collision check probes the projected Y before resolving back to the surface.
+        var floor = Enumerable.Range(88, 32).ToDictionary(y => (484, y), _ => CollisionType.Solid);
+        var map = new CollisionMap(floor, null);
+        var goal = (483,87); // Use the same one-pixel tolerance as the search.
+        var falling = new PlayerNode(484, 87.21, 3, Bools.None).State;
+        var hit = GoalTiming.Observe(null, falling, 831, map, goal);
+        Assert.Equal(new GoalTiming(831, null), hit);
+        var landed = Player.Update(falling, Neutral, map, PhysicsMode.Double)!.Value;
+        Assert.Equal(falling.Y, landed.Y);
+        Assert.Equal(new GoalTiming(831,832), GoalTiming.Observe(hit, landed, 832, map, goal));
+        Assert.Equal(new GoalTiming(0,0), GoalTiming.Observe(null, landed, 0, map, goal));
+        Assert.Equal(hit, GoalTiming.Observe(hit, landed with { X = 486 }, 832, map, goal));
+        Assert.Equal(hit, GoalTiming.Observe(hit, landed with { Flags = Bools.None }, 832, map, goal));
+    }
+
+    [Fact]
+    public void GoalTimingChecksSupportGravityAndWarpEntry()
+    {
+        var map = new CollisionMap(new() { [(100,102)] = CollisionType.Solid, [(200,100)] = CollisionType.Warp }, null);
+        var goal = (100,100);
+        var apex = new PlayerNode(100,100,0).State;
+        Assert.Equal(new GoalTiming(1,null), GoalTiming.Observe(null, apex, 1, map, goal));
+        var platform = apex with { Flags = apex.Flags | Bools.OnPlatform };
+        Assert.Equal(new GoalTiming(1,1), GoalTiming.Observe(null, platform, 1, map, goal));
+        var inverted = apex with { Flags = apex.Flags | Bools.InvertedGravity | Bools.ParentInvertedGravity };
+        Assert.Equal(new GoalTiming(1,1), GoalTiming.Observe(null, inverted, 1, map, goal));
+        Assert.Equal(new GoalTiming(1,null,true), GoalTiming.Observe(null, apex with { X = 200 }, 1, map, goal));
+    }
+
+    [Fact]
     public void XAlignEventsFollowPositionsEvenWhenTheKeysDoNotChange()
     {
         var points = new[] { 313, 316, 316, 318, 315, 317 }.Select(x => new Point(x, 567)).ToArray();

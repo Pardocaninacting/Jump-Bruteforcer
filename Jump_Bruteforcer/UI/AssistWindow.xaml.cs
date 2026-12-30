@@ -115,7 +115,8 @@ public partial class AssistWindow : Window
             var states=FloorAssist.Full(start,run.CollisionMap,keys,precision);
             var points=new PointCollection(states.Select(s=>new Point(s.X,s.Y)));
             var route=new SolutionCandidate(index,keys.Count,0,0,SearchOutput.GetMacro(keys),"",points,"","")
-                {Inputs=keys.ToImmutableArray(),Physics=precision};
+                {Inputs=keys.ToImmutableArray(),Physics=precision,
+                 Timing=GoalTiming.Observe(null,states[^1],keys.Count,run.CollisionMap,start.Goal)};
             var item=new FrameTrack(route);
             item.Seek(after);
             return item;

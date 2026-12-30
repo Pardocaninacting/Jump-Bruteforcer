@@ -14,6 +14,7 @@ internal sealed class FrameTrack
     private readonly IReadOnlyList<Input> inputs;
     public IList<Point> Points { get; }
     public AlignmentResult? Alignment { get; }
+    public GoalTiming? Timing { get; }
     public PhysicsMode Physics { get; }
     private readonly byte? appleStart;
     internal byte? AppleTick => appleStart is byte start ? AppleClock.At(start, Math.Max(0, Frame - 1)) : null;
@@ -52,6 +53,7 @@ internal sealed class FrameTrack
         : this(route.Inputs, route.Points, "")
     {
         candidate = route;
+        Timing = route.Timing;
         Physics = route.Physics;
         appleStart = route.AppleStart;
         ReferenceLabel = $"#{route.Index}  {route.Frames}f" + (route.FrameDelta > 0 ? $" (+{route.FrameDelta}f)" : "");
@@ -62,6 +64,10 @@ internal sealed class FrameTrack
     {
         Physics = PhysicsMode.Float32;
         Alignment = result;
+        float target = result.Frames[^1].Y;
+        int arrival = result.Frames.FindIndex(f => f.Y == target);
+        int settled = result.Frames.FindIndex(f => f.Y == target && f.AtRest);
+        Timing = new GoalTiming(arrival, settled < 0 ? null : settled);
         RestBand = FindRestBand(column, result.Frames[^1].Y);
     }
 

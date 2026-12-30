@@ -90,7 +90,7 @@
           "id": "waypoint",
           "label": "Waypoint and suggestions",
           "body": "In Auto, choose Waypoint and click a platform or drag a rectangle. Set XA, standing or double jump requirements, then press F5. Clear removes the constraint.",
-          "example": "Suggestions use a limited sample of jumps. Full replay passed means the current route matches the suggestion. Use Set waypoint to edit it. Try first wall can miss solutions."
+          "example": "By default, Auto only suggests a waypoint based on a small sample of jumps. You can try it within the same budget or choose Set waypoint to edit it. Full replay passed means the current route matches the suggestion."
         },
         {
           "id": "walls",
@@ -149,7 +149,7 @@
         {
           "id": "autophysics",
           "label": "Double and Float32 fallback",
-          "body": "Step 04 and setup taps in step 08 can use Float32. Lock either precision to match the game. Disabling A/D prevents taps in every pass."
+          "body": "Step 04 and setup taps in step 08 can use Float32. Lock either precision to match the game. Step 04 permits A/D on the approach to a launch point, even after an earlier landing. Step 08 can try one tap on solid ground before the first jump. Disabling A/D prevents taps in every pass."
         },
         {
           "id": "limits",
@@ -379,7 +379,7 @@
           "id": "inspect",
           "label": "Inspect frames",
           "body": "Frame 0 shows the starting state. Each subsequent position is after that frame’s inputs. Use the local view to check exact Y, XA and collision detail. Toggle Grid, Full map or Fit route for context.",
-          "example": "Routes show actual displacement ΔY. The alignment tool shows vertical speed VY. These can differ on contact with a block."
+          "example": "Click Arrival or Settled below the map to seek to that frame. A route can reach the target while falling. A single button appears if both events coincide. Routes show displacement ΔY and the alignment tool shows vertical speed VY. These can differ on contact with a block."
         },
         {
           "id": "ystring",

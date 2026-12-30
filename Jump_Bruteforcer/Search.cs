@@ -748,7 +748,8 @@ namespace Jump_Bruteforcer
             foreach (SolutionCandidate candidate in gathered)
             {
                 // Validate the actual exported inputs against the requested goal, before ranking.
-                if (candidate.Points.Count != candidate.Frames + 1 || !ReachesGoal(candidate.Inputs)) continue;
+                if (candidate.Points.Count != candidate.Frames + 1 ||
+                    !ReachesGoal(candidate.Inputs, recordTiming: candidate)) continue;
                 if (groups.TryGetValue(candidate.Structure, out SolutionCandidate? kept))
                 {
                     kept.Variants++;
@@ -780,7 +781,7 @@ namespace Jump_Bruteforcer
                 Candidates.Add(new SolutionCandidate(Candidates.Count + 1, candidate.Frames, candidate.Runs,
                     candidate.Frames - shortest, candidate.Macro, strategy, candidate.Points,
                     candidate.Fingerprint, candidate.Structure) { Variants = candidate.Variants, Inputs = candidate.Inputs, Physics = Physics,
-                    AppleStart = CollisionMap.HasApples ? InitialTick : null, ValidAppleStarts = valid });
+                    AppleStart = CollisionMap.HasApples ? InitialTick : null, ValidAppleStarts = valid, Timing = candidate.Timing });
             }
 
             SelectedCandidateIndex = 0;
@@ -856,17 +857,23 @@ namespace Jump_Bruteforcer
         }
 
         /// <summary>Replays the inputs and reports whether the kid finishes the screen.</summary>
-        private bool ReachesGoal(IReadOnlyList<Input> inputs, byte? appleStart = null)
+        private bool ReachesGoal(IReadOnlyList<Input> inputs, byte? appleStart = null,
+            SolutionCandidate? recordTiming = null)
         {
             Monitor?.Cancellation.ThrowIfCancellationRequested();
             State current = Root().State;
             if (appleStart.HasValue) current = current with { AppleTick = appleStart.Value };
+            // Only the selected apple tick describes the route shown in the inspector.
+            GoalTiming? timing = recordTiming == null ? null : GoalTiming.Observe(null, current, 0, CollisionMap, goal);
             for (int frame = 0; frame < inputs.Count; frame++)
             {
                 if (Player.Update(current, inputs[frame], CollisionMap, Physics) is not State next || !Player.IsAlive(next)) return false;
                 if (frame + 1 < inputs.Count && CollisionMap.OnWarp(next)) return false;
                 current = next;
+                if (recordTiming != null)
+                    timing = GoalTiming.Observe(timing, current, frame + 1, CollisionMap, goal);
             }
+            if (recordTiming != null) recordTiming.Timing = timing;
             return CollisionMap.ReachesGoal(current, goal);
         }
 
