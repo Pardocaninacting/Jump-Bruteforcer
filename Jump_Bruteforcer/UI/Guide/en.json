@@ -153,7 +153,7 @@
           "id": "sections",
           "label": "Standard+ / Sections / Adaptive retry",
           "body": "Standard+ retries a capped first pass if more than its original limit remains. Sections can then link precise landings in static rooms using Double. Start on solid ground at zero vertical speed and target a warp. The solver replays the full route from the original start.",
-          "example": "Step 07 needs a solid start, zero speed and a warp goal. In static rooms, step 08 can change the grid or retry from a reached landing with its actual speed and jump state. If enabled, a single setup tap can try another XA. Every result is replayed from Start."
+          "example": "Sections needs a warp goal and a stationary start on a solid block. Step 08 also supports coordinate goals. After a long gap it can keep arrivals by floor and XA. Wall contacts can change XA even with A/D off, so a detour may be necessary. The final route is replayed from Start."
         }
       ]
     },

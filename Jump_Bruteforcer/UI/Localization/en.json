@@ -607,10 +607,13 @@
   "Language.Title": "Interface language",
   "Result.Select": "Select a route",
   "Auto.Recovery": "08   Adaptive retry",
-  "Auto.RecoveryNote": "If the earlier passes fail, try another grid or retry from an earlier landing. Static rooms only.",
+  "Auto.RecoveryNote": "In static rooms, try another grid or roll back. After a long gap, try wall contacts and continue from different landing alignments.",
   "Pass.Recovery": "Adaptive retry",
   "Pass.NewGrid": "Adaptive grid",
   "Pass.Local": "Local retry",
   "Pass.Setup": "Setup retry",
-  "Report.SetupTap": "\nUses one A/D tap before the first jump. Requires d-trick support."
+  "Report.SetupTap": "\nUses one A/D tap before the first jump. Requires d-trick support.",
+  "Pass.Landings": "Landings and XA",
+  "Progress.Landings": "Retry by landing and XA · {0}",
+  "Report.Waits": "\nWaited {0} frames for ground contact"
 }

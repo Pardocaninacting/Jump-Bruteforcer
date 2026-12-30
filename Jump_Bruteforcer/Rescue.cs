@@ -3,7 +3,7 @@ namespace Jump_Bruteforcer;
 // Experimental tail of Auto. It only runs after the existing passes have all failed.
 // Keep the accepted prefix as inputs. No floating point state crosses physics modes.
 internal enum RescueMode { Off, Grid, Local, Both, Late, Full }
-internal sealed class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] distance,
+internal sealed partial class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] distance,
     SearchMonitor monitor, int budget, Action<string>? trace = null)
 {
     internal int Used { get; private set; }
@@ -27,32 +27,35 @@ internal sealed class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] dista
     // Every queue has a fixed key and a fresh closed set. Only the queue changes
     // resolution. Parent links and the physics of a frame remain unquantized.
     private Path? Pass(string label, State start, PhysicsMode mode, StateGrid grid, int weight,
-        int allowance, int stale, bool plain = false, int dir = 0, int near = 0, int far = 0, bool column = false)
+        int allowance, int stale, bool plain = false, int dir = 0, int near = 0, int far = 0, bool column = false, Landings? guide=null)
     {
         int limit = Math.Min(allowance,Remaining);
         if (limit <= 0 || H(start) == uint.MaxValue) return null;
-        monitor.Begin("Progress.Retry", Used, grid.Label);
+        monitor.Begin(guide==null ? "Progress.Retry" : "Progress.Landings", Used, grid.Label);
         var queue = new BucketQueue();
         var seen = new VisitedStateSet(grid.Wide);
         var links = new PathLinkStore();
         links.ReserveRootSentinel();
         var steps = new NeighborCandidate[PlayerNode.MaxNeighborCount];
         if (plain) start = start with { Flags=start.Flags | Bools.JumpReleased };
-        queue.Push(new(start,0),0,H(start),weight);
+        uint Score(State state) => guide?.Score(state) ?? H(state);
+        queue.Push(new(start,0),0,Score(start),weight);
         seen.AddSpatial(PlayerNode.StateKey(start,true,grid));
         int best = 0, last = 0, iter = 0;
         State end = start;
-        uint min = H(start);
+        uint min = Score(start);
         bool solved = false;
         while (seen.Count<limit && seen.Count-last<stale && queue.TryPop(out var node,out uint cost))
         {
             if ((iter++ & 4095)==0) monitor.Check(Used+seen.Count);
             var s = node.State;
-            uint d = H(s);
-            if (d<min || map.ReachesGoal(s,goal))
+            if (guide!=null && guide.Capture(s,node.NodeIndex,links) && !map.ReachesGoal(s,goal)) break;
+            uint d = Score(s);
+            bool reached=map.ReachesGoal(s,goal) || guide?.Hit(s)==true;
+            if (d<min || reached)
             {
                 min=d; last=seen.Count; best=node.NodeIndex; end=s;
-                if (map.ReachesGoal(s,goal)) { solved=true; break; }
+                if (reached) { solved=true; break; }
             }
             int n = PlayerNode.GetNeighborCandidates<StaticMap>(s,map,steps,plain,true,mode,grid:grid,suppressNudges:true);
             for (int j=0;j<n && seen.Count<limit;j++)
@@ -70,7 +73,7 @@ internal sealed class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] dista
                     int pixel=b.RoundedY*Map.WIDTH+b.X;
                     if (Visits[pixel]<ushort.MaxValue) Visits[pixel]++;
                 }
-                queue.Push(new(b,links.Add(node.NodeIndex,c.Input)),cost+1,H(b),weight);
+                queue.Push(new(b,links.Add(node.NodeIndex,c.Input)),cost+1,Score(b),weight);
             }
         }
         Used += seen.Count;
@@ -149,27 +152,10 @@ internal sealed class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] dista
         // identify an edge to revisit. Keep the original landing retries
         // when setup is disallowed or a later landing is the bottleneck.
         bool selective=plan==RescueMode.Late && allowTap && early && Math.Abs(span)>=32;
-        // A long flight from the first platform is cheap to retry in one column.
-        if (!selective && early && Math.Abs(span)>=96 && Setup(origin,mode,0,dir) is { } prep)
+        if (!selective && early && Math.Abs(span)>=96)
         {
-            int edge=prep.S.X*dir;
-            var flight=Pass("column",prep.S,mode,StateGrid.Fine,5,600_000,600_000,true,dir,edge,edge+150,true);
-            if (flight!=null)
-            {
-                flight.Keys.InsertRange(0,prep.Keys);
-                if (flight.Solved) return new(flight.Keys,mode,0,"Local retry");
-                var cross = Replay(origin,flight.Keys,mode);
-                if (cross!=null)
-                {
-                    int at=cross.FindIndex(s=>s.X*dir>scout.End.X*dir && Floor(s));
-                    if (at>0)
-                    {
-                        var onward=Continue(origin,mode,flight.Keys.Take(at).ToList(),cross[at]);
-                        if (onward!=null) return onward;
-                        return null;
-                    }
-                }
-            }
+            var route=CrossGap(origin,mode,dir,scout.End.X,out bool landed);
+            if (route!=null || landed) return route;
         }
 
         // A cut keeps the true velocity, jump flags and alignment. Try the
@@ -229,13 +215,8 @@ internal sealed class Rescue(CollisionMap map, (int X,int Y) goal, uint[,] dista
             r.Keys.InsertRange(0,entry.Keys);
             return new(r.Keys,PhysicsMode.Float32,locked,"Setup retry");
         }
+        if (selective && Math.Abs(span)>=96 && Remaining>0)
+            return CrossGap(origin,mode,dir,scout.End.X,out _);
         return null;
-    }
-    private Answer? Continue(State origin,PhysicsMode mode,List<Input> prefix,State s)
-    {
-        var rest=Pass("coarse",s,mode,Travel,2,8_000_000,8_000_000);
-        if (rest is not {Solved:true}) return null;
-        rest.Keys.InsertRange(0,prefix);
-        return new(rest.Keys,mode,0,"Local retry");
     }
 }

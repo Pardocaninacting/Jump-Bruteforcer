@@ -607,10 +607,13 @@
   "Language.Title": "界面语言",
   "Result.Select": "选择解法",
   "Auto.Recovery": "08   自适应重试",
-  "Auto.RecoveryNote": "前面没搜通时，用余量调整判重步长，或退回卡点前重搜。只在静态图上尝试。",
+  "Auto.RecoveryNote": "静态图上用余量调整判重步长或局部回退。飞过长通道后，还会尝试贴墙换 XA，分平台接着搜。",
   "Pass.Recovery": "自适应重试",
   "Pass.NewGrid": "调整判重步长",
   "Pass.Local": "局部回退",
   "Pass.Setup": "起跳前调 XA",
-  "Report.SetupTap": "\n起跳前用了 1 帧 A/D，游戏需支持 DT。"
+  "Report.SetupTap": "\n起跳前用了 1 帧 A/D，游戏需支持 DT。",
+  "Pass.Landings": "平台与 XA",
+  "Progress.Landings": "按落脚平台和 XA 重搜 · {0}",
+  "Report.Waits": "\n等落地共 {0} 帧"
 }

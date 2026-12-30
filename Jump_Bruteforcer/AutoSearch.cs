@@ -164,6 +164,7 @@ public partial class Search
         "Sections" => text["Pass.Sections"],
         "Recovery" => text["Pass.Recovery"],
         "Adaptive grid" => text["Pass.NewGrid"],
+        "Landings" => text["Pass.Landings"],
         "Local retry" => text["Pass.Local"],
         "Setup retry" => text["Pass.Setup"],
         _ => stage
@@ -185,6 +186,7 @@ public partial class Search
         string details = "";
         string summary = text.Format("Report.Mode", StageName(text, AutoStage), Physics) +
             (AlsoReplays ? text["Report.Verified"] : text.Format("Report.Only", Physics));
+        if (LandingWaits>0) summary+=text.Format("Report.Waits",LandingWaits);
         if (AutoStage == "Setup retry") summary += text["Report.SetupTap"];
         if (refineAuto)
         {
@@ -193,7 +195,7 @@ public partial class Search
             if (shortenAuto)
             {
                 int saved = OriginalFrames - route.Frames;
-                summary += text.Format(saved == 1 ? "Report.SavedOne" : "Report.Saved", saved);
+                if (saved>=0) summary += text.Format(saved == 1 ? "Report.SavedOne" : "Report.Saved", saved);
             }
             details += text.Format("Report.Refine", RefineElapsed.TotalMilliseconds);
             if (shortenAuto)
@@ -411,6 +413,7 @@ public partial class Search
                             run.SetSolution(root,answer.Keys);
                             run.refineAuto=false;
                         }
+                        if (answer.Method=="Landings") run.ResolveTouchdowns(root);
                         run.CollectCandidates(new SearchResult(run.Strat,run.Macro,true,n));
                         solved=run.Candidates.Count==1;
                         if(solved) SearchOutput.WriteStates(root,run.Candidates[0].Inputs,map);
