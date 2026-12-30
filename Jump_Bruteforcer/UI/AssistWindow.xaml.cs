@@ -10,7 +10,7 @@ public partial class FrameInspector
 {
     internal void EnableAssist(Search run)
     {
-        if (run.StartingVSpeed!=0 || run.CollisionMap.HasApples || run.CollisionMap.HasVines ||
+        if (run.ViaMark!=null || run.StartingVSpeed!=0 || run.CollisionMap.HasApples || run.CollisionMap.HasVines ||
             run.CollisionMap.JtoolPhysics || run.CollisionMap.Platforms.Count!=0 ||
             run.Candidates.Any(r=>r.Inputs.Any(k=>(k&(Input.NudgeLeft|Input.NudgeRight))!=0))) return;
         EditFloor.Visibility=Visibility.Visible;

@@ -8,7 +8,7 @@ internal sealed record AutoPolicy(
     int Weighted = 4_000_000, int Fine = 12_000_000,
     bool FloatFallback = true, bool SetupNudge = true, bool FloatOnly = false, bool Refine = true, bool Shorten = true,
     bool Replan = false, int ReplanLimit = 600_000, bool ScreenTurns = true, bool Adaptive = true,
-    RescueMode Rescue = RescueMode.Late, bool FloorLoops = true)
+    RescueMode Rescue = RescueMode.Late, bool FloorLoops = true, Waypoint? Via = null)
 {
     public int Total => checked(First + Compact + Swap + Weighted + Fine);
 }
@@ -154,6 +154,7 @@ public partial class Search
 
     internal static string StageName(TextCatalog text, string stage) => stage switch
     {
+        "Via" => text["Via.Name"],
         "Standard" => text["Preset.Standard"],
         "Grid 3/4" => text["Pass.Grid34"],
         "Grid 4/3" => text["Pass.Grid43"],
@@ -180,6 +181,7 @@ public partial class Search
     {
         if (Candidates.Count == 0)
         {
+            if(ViaMark!=null)return ViaFailure(text)+"\n\n"+FormatPasses(text);
             string reason = AutoVisited == 0 ? "Report.Blocked" :
                 AutoIncomplete ? "Report.Incomplete" : "Report.NotFound";
             return text[reason] + "\n\n" + FormatPasses(text);
@@ -187,6 +189,8 @@ public partial class Search
         string details = "";
         string summary = text.Format("Report.Mode", StageName(text, AutoStage), Physics) +
             (AlsoReplays ? text["Report.Verified"] : text.Format("Report.Only", Physics));
+        if(CheckedExisting)summary+=text["Via.Prior"];
+        if(ViaMark!=null)summary+=text.Format("Via.Found",ViaFrame,ViaState.X,ViaState.Y.ToString("R"),ViaState.X%3);
         if (LandingWaits>0) summary+=text.Format("Report.Waits",LandingWaits);
         if (AutoStage == "Setup retry") summary += text["Report.SetupTap"];
         if (refineAuto)
@@ -241,6 +245,7 @@ public partial class Search
     internal static Search RunAuto((int X, double Y) start, (int X, int Y) goal,
         CollisionMap map, double speed, int tick, AutoPolicy policy, SearchMonitor monitor)
     {
+        if(policy.Via is {} mark)return RunGuided(start,goal,map,speed,tick,policy,mark,monitor);
         var watch = Stopwatch.StartNew();
         List<PassRecord> log = new();
         int used = 0;

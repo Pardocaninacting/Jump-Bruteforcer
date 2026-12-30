@@ -24,6 +24,7 @@ public partial class MainWindow
 
     private void ApplyPreset(SearchPreset preset, bool automatic = false)
     {
+        if(!automatic&&(waypoint!=null||pickingVia))SetVia(null);
         autoMode = automatic;
         updatingPreset = true;
         try { SearchSetup.Apply(search, preset); }
@@ -53,6 +54,7 @@ public partial class MainWindow
         PhysicsLabel.Text = (search.UseJtoolPhysics ? "Jtool GMS" : T("Setup.Legacy")) +
             (search.UseFloat32 ? "  ·  Float32" : "  ·  Double");
         StrategyLabel.Text = SearchSetup.Summary(search);
+        RefreshVia();
         if (autoMode) RefreshAutoSummary();
         Advice.Text = SearchSetup.Advice(search);
         AdvicePanel.Visibility = busy || Advice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

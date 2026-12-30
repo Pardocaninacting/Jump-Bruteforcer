@@ -93,7 +93,7 @@
         <Grid x:Name="WorkArea" Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="366"/></Grid.ColumnDefinitions>
             <Grid x:Name="MapColumn" ui:GuidePanel.Topic="layers" Background="{StaticResource GridPaper}">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Section}" Padding="14,9">
                     <Grid SizeChanged="MapToolbarResized">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -108,6 +108,7 @@
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="ZoomTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed">
+                            <Button x:Name="ViaPick" Padding="9,4" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,0" Click="ToggleVia" Content="{ui:Tr Via.Name}"/>
                             <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="{ui:Tr Map.ZoomOut}"/>
                             <TextBlock x:Name="ScaleLabel" FontFamily="{StaticResource Numeric}" Width="54" TextAlignment="Center"
                                        VerticalAlignment="Center" ToolTip="{ui:Tr Map.ZoomTip}"/>
@@ -137,7 +138,24 @@
                         </Grid>
                     </Grid>
                 </Border>
-                <ui:MapHost Grid.Row="1" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
+                <Border x:Name="ViaBar" Grid.Row="1" Style="{StaticResource Section}" Padding="14,6" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="ViaHint" Text="{ui:Tr Via.Prompt}" Margin="0,6" TextWrapping="Wrap" Foreground="#88D9FF"/>
+                        <WrapPanel x:Name="ViaOptions" VerticalAlignment="Center">
+                            <TextBlock x:Name="ViaScope" FontFamily="{StaticResource Numeric}" VerticalAlignment="Center" Foreground="#88D9FF" Margin="0,0,14,0"/>
+                            <ComboBox x:Name="ViaXA" MinWidth="100" Margin="0,2,14,2" SelectionChanged="EditVia" AutomationProperties.Name="XA">
+                                <ComboBoxItem Content="{ui:Tr Via.Any}"/><ComboBoxItem Content="XA 0"/>
+                                <ComboBoxItem Content="XA 1"/><ComboBoxItem Content="XA 2"/>
+                            </ComboBox>
+                            <CheckBox x:Name="ViaStand" Content="{ui:Tr Via.Stand}" ToolTip="{ui:Tr Via.StandTip}" Click="EditVia" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <CheckBox x:Name="ViaJump" Content="{ui:Tr Via.Jump}" ToolTip="{ui:Tr Via.JumpTip}" Click="EditVia" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <Button x:Name="ViaInspect" Foreground="#88D9FF" Padding="10,4" Margin="0,0,8,0" Visibility="Collapsed" Click="InspectVia" ToolTip="{ui:Tr Via.HitTip}"/>
+                            <Button x:Name="ViaClear" Content="{ui:Tr Via.Clear}" Padding="10,4" Click="RemoveVia"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="ViaWarning" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{StaticResource ErrorColor}" Margin="0,5,0,2"/>
+                    </StackPanel>
+                </Border>
+                <ui:MapHost Grid.Row="2" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
                         AutomationProperties.AutomationId="MapHost" AutomationProperties.Name="{ui:Tr Map.Area}" SizeChanged="MapResized" MouseWheel="MapWheel"
                         MouseMove="MapMove" MouseLeave="MapLeave" MouseDown="MapDown" MouseUp="MapUp"
                         LostMouseCapture="EndMapInteraction" Focusable="True">
@@ -147,6 +165,8 @@
                         <Image x:Name="ImageHeatMap" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
                         <Canvas IsHitTestVisible="False">
                             <Canvas.RenderTransform><TranslateTransform X="0.5" Y="0.5"/></Canvas.RenderTransform>
+                            <Path x:Name="ViaArrow" Panel.ZIndex="5" Data="M-7,-13 H7 L0,-1 Z" Stroke="#0B1014" StrokeThickness="1.5" Fill="#78D8FF" Visibility="Collapsed" IsHitTestVisible="False"/>
+                            <Rectangle Panel.ZIndex="4" x:Name="ViaShape" Visibility="Collapsed" Stroke="#78D8FF" Fill="#4578D8FF" IsHitTestVisible="False"/>
                             <Polyline x:Name="SolutionPath" Stroke="{StaticResource StartColor}" StrokeThickness="2" Points="{Binding PlayerPath}" IsHitTestVisible="False"/>
                             <Path x:Name="FrameDots" Fill="{StaticResource StartColor}" Stroke="{StaticResource Inset}"/>
                             <Path x:Name="StartMarker" Stroke="{StaticResource Inset}" StrokeThickness="1.5" Fill="{StaticResource StartColor}">
@@ -172,7 +192,7 @@
                         </Canvas>
                     </Grid>
                 </ui:MapHost>
-                <StackPanel x:Name="Welcome" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel x:Name="Welcome" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Path Fill="{StaticResource Brand}" HorizontalAlignment="Center"
                           Data="M0,16 L32,0 L32,32 Z M48,0 L64,32 L32,32 Z M96,16 L64,32 L64,0 Z
                                 M0,80 L32,64 L32,96 Z M48,96 L32,64 L64,64 Z M96,80 L64,96 L64,64 Z"/>

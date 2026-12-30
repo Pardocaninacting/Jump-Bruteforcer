@@ -7,12 +7,13 @@ internal sealed partial class Rescue
     private sealed class Landings(Rescue search, CollisionMap map, (int X,int Y) goal, uint[,] distance)
     {
         private readonly record struct Surface(int Left, int Right, int Row);
-        private sealed record Arrival(State State, List<Input> Keys, int Floor, int Ordinal);
+        private sealed record Arrival(State State, List<Input> Keys, int Floor, int Ordinal, bool Passed=false);
         private readonly int[] index = new int[Map.WIDTH*Map.HEIGHT];
         private readonly List<Surface> floors = [default]; // number 0 denotes the actual goal
         private readonly List<Arrival> arrivals = [];
         private readonly HashSet<int> reached = [];
         private readonly HashSet<int> phases = [];
+        private readonly HashSet<int> physical = [];
         private readonly HashSet<(int Source,int Target,int Trial)> attempted = [];
         private int target, entrance;
         private Arrival source=null!;
@@ -40,6 +41,7 @@ internal sealed partial class Rescue
 
         // Only the local queue is biased toward an unexplored floor.
         // An arrival there never satisfies the actual goal on its own.
+        internal bool ToGoal => target==0 && entrance==0;
         internal uint Score(State s)
         {
             if (target==0) return distance[s.X,s.RoundedY];
@@ -47,42 +49,48 @@ internal sealed partial class Rescue
             return (uint)Math.Max(Math.Max(p.Left-s.X,s.X-p.Right)/3,Math.Abs(p.Row-s.RoundedY)/7)+1;
         }
 
-        internal bool Hit(State s) => target!=0 && At(s)==target && search.Floor(s);
+        internal bool Hit(State s) => target>0 && At(s)==target && search.Floor(s);
 
-        internal bool Capture(State s,int link,PathLinkStore links)
+        internal bool Capture(State s,int link,PathLinkStore links,bool passed=false)
         {
             int floor=At(s);
-            if (floor==0 || !search.Floor(s) || !phases.Add(3*floor+s.X%3)) return false;
+            if (floor==0 || !search.Floor(s) || !phases.Add(3*floor+s.X%3+(passed ? 3*floors.Count : 0))) return false;
+            physical.Add(3*floor+s.X%3);
             var keys=new List<Input>(source.Keys);
             keys.AddRange(SearchOutput.GetInputs(link,links));
             reached.Add(floor);
-            arrivals.Add(new(s,keys,floor,arrivals.Count));
+            arrivals.Add(new(s,keys,floor,arrivals.Count,passed));
             // Once all three phases have come back, spend the remaining
             // budget on the outgoing jumps instead of enumerating more returns.
-            return floor==entrance && phases.Contains(3*floor) && phases.Contains(3*floor+1) && phases.Contains(3*floor+2);
+            return floor==entrance && physical.Contains(3*floor) && physical.Contains(3*floor+1) && physical.Contains(3*floor+2);
         }
 
-        internal Answer? Route(State active,List<Input> prefix,PhysicsMode mode)
+        internal Answer? Route(State active,List<Input> prefix,PhysicsMode mode,bool passed=false)
         {
             Index();
             entrance=At(active);
             if (entrance==0 || floors.Count>257)
             {
-                var rest=search.Pass("coarse",active,mode,Travel,2,8_000_000,8_000_000);
+                var rest=search.gate==null ? search.Pass("coarse",active,mode,Travel,2,8_000_000,8_000_000)
+                    : search.GuidedPass(active,mode,Travel,2,8_000_000,8_000_000,passed);
                 if (rest is not { Solved:true }) return null;
                 return new([..prefix,..rest.Keys],mode,0,"Local retry");
             }
 
             int goalFloor=index[goal.Y*Map.WIDTH+goal.X];
-            phases.Add(3*entrance+active.X%3);
+            physical.Add(3*entrance+active.X%3);
+            phases.Add(3*entrance+active.X%3+(passed?3*floors.Count:0));
             reached.Add(entrance);
-            arrivals.Add(new(active,prefix,entrance,0));
+            arrivals.Add(new(active,prefix,entrance,0,passed));
 
             Answer? Probe(Arrival from,int to,StateGrid grid,int weight,int cap)
             {
                 source=from;
                 target=to;
-                var path=search.Pass(entrance>0?"coarse":"floors",from.State,mode,grid,weight,cap,to==0?cap:500_000,guide:this);
+                var path=search.gate==null
+                    ? search.Pass(entrance>0?"coarse":"floors",from.State,mode,grid,weight,cap,to==0?cap:500_000,guide:this)
+                    : search.GuidedPass(from.State,mode,grid,weight,cap,to==0?cap:500_000,from.Passed,this);
+                search.TraceVia($"floor {from.Floor}.{from.State.X%3}/{from.Passed} -> {to}  {search.Used}");
                 if (path is not { Solved:true } || !map.ReachesGoal(path.End,goal)) return null;
                 return new([..from.Keys,..path.Keys],mode,0,"Landings");
             }
@@ -100,6 +108,8 @@ internal sealed partial class Rescue
                     var a=floors[n.Floor];
                     void Consider(int dest,int variant,double score)
                     {
+                        if (n.Passed && search.gate!=null) score-=650;
+                        else if (search.gate is {} candidate && candidate.Inside(n.State.X,n.State.RoundedY)) score-=350;
                         if (score>=best || attempted.Contains((n.Ordinal,dest,variant))) return;
                         best=score;
                         chosen=n.Ordinal;

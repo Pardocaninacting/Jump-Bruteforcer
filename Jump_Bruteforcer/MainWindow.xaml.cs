@@ -160,6 +160,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        ViaInspect.Visibility=Visibility.Collapsed;
         SolutionText.Clear();
         durationSeconds = null;
         GuidePanel.SetTopic(ResultHelp, "results");
@@ -182,6 +183,8 @@ public partial class MainWindow : Window
 
     private void ShowMap(Map map, string name)
     {
+        waypoint=null;
+        StopVia();
         CloseGuide(false);
         ClearResult();
         if (SettingsPanel.IsVisible) ShowSettings(false);
@@ -225,6 +228,7 @@ public partial class MainWindow : Window
     private async void ButtonStartSearch_Click(object sender, RoutedEventArgs e)
     {
         if (busy || ImageJMap.Source == null || !ParametersValid()) return;
+        if(pickingVia){SetStatus(()=>T("Via.Prompt"),"Accent");return;}
         // Keyboard shortcuts do not move focus, so commit the active coordinate first.
         if (Keyboard.FocusedElement is TextBox field &&
             (field == StartXField || field == StartYField || field == GoalXField || field == GoalYField))
@@ -301,7 +305,7 @@ public partial class MainWindow : Window
         Search result;
         try
         {
-            result = await SearchJob.RunAsync(search, monitor, autoMode ? autoPolicy : null);
+            result = await SearchJob.RunAsync(search, monitor, autoMode ? autoPolicy with {Via=room.Length==0 ? waypoint : null} : null);
             token.ThrowIfCancellationRequested();
         }
         finally
@@ -337,7 +341,7 @@ public partial class MainWindow : Window
         {
             if (autoMode)
             {
-                SetStatus(() => search.AutoIncomplete ? T("Status.Incomplete") :
+                SetStatus(() => search.ViaMark!=null?search.ViaFailure(Current):search.AutoIncomplete ? T("Status.Incomplete") :
                     search.AutoVisited == 0 ? T("Status.Blocked") : T("Report.NotFound"), "ErrorColor");
                 return false;
             }
@@ -496,7 +500,7 @@ public partial class MainWindow : Window
 
     private void MapToolbarResized(object sender, SizeChangedEventArgs e)
     {
-        bool narrow = e.NewSize.Width < 790;
+        bool narrow = e.NewSize.Width < 904;
         Grid.SetColumn(ZoomTools, narrow ? 0 : 1);
         ZoomTools.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         Grid.SetRow(ReadoutArea, narrow ? 1 : 0);
@@ -509,6 +513,7 @@ public partial class MainWindow : Window
         ApplyTransform();
         double unit = 1 / viewport.Scale;
         UpdateFrameDots();
+        PaintVia(waypoint);
         SolutionPath.StrokeThickness = 2 * unit;
         StartCircle.RadiusX = StartCircle.RadiusY = 6 * unit;
         StartMarker.StrokeThickness = 1.5 * unit;
@@ -576,6 +581,12 @@ public partial class MainWindow : Window
             InspectRoute(viewport.ToMap(cursor) - new Vector(.5, .5));
             return;
         }
+        if (pickingVia){
+            if(e.ChangedButton==MouseButton.Left)BeginVia(cursor);
+            else if(e.ChangedButton==MouseButton.Right)StopVia();
+            e.Handled=true;
+            return;
+        }
         if (e.ChangedButton is MouseButton.Left or MouseButton.Right)
             e.Handled = BeginSelection(e.ChangedButton, cursor);
     }
@@ -598,6 +609,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if(startVia!=null&&e.ChangedButton==MouseButton.Left){FinishVia(e.GetPosition(MapHost));e.Handled=true;return;}
         e.Handled = FinishSelection(e.ChangedButton, e.GetPosition(MapHost));
     }
 
@@ -646,6 +658,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if(e.Key==Key.Escape&&pickingVia){StopVia();e.Handled=true;return;}
         var modifiers = Keyboard.Modifiers;
         if ((e.Key == Key.F5 && modifiers == ModifierKeys.None) ||
             (e.Key == Key.Enter && modifiers == ModifierKeys.Control))
@@ -685,6 +698,7 @@ public partial class MainWindow : Window
 
     private void EndMapInteraction(object sender, MouseEventArgs e)
     {
+        if(startVia!=null){startVia=null;PaintVia(waypoint);}
         panStart = null;
         selection = null;
         MapHost.Cursor = null;
@@ -700,6 +714,11 @@ public partial class MainWindow : Window
             viewport.Pan(cursor - start);
             panStart = cursor;
             ApplyTransform();
+        }
+        else if(startVia!=null){
+            var area=DragVia(cursor);
+            PaintVia(area);
+            UpdateProbe(cursor);
         }
         else MoveSelection(cursor);
     }

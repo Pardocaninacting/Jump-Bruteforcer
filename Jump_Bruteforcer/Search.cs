@@ -881,6 +881,7 @@ namespace Jump_Bruteforcer
 
         private void SetSolution(PlayerNode root, List<Input> inputs)
         {
+            if(ViaMark!=null && !KeepVia(inputs))return;
             lastInputs = inputs;
             PlayerPath = SearchOutput.GetPathPoints(root, inputs, CollisionMap);
             Macro = SearchOutput.GetMacro(inputs);
@@ -926,7 +927,7 @@ namespace Jump_Bruteforcer
 
         internal string DisplayStrategy(UI.TextCatalog text)
         {
-            if (Candidates.Count == 0) return AutoPassCount > 0 ? FormatAutoResult(text, "") : UI.SearchSetup.FailureDetails(this, text);
+            if (Candidates.Count == 0) return ViaMark!=null || AutoPassCount > 0 ? FormatAutoResult(text, "") : UI.SearchSetup.FailureDetails(this, text);
             if ((uint)SelectedCandidateIndex >= Candidates.Count) return "";
             var route = Candidates[SelectedCandidateIndex];
             var strategy = Annotate(Strategy(route.Inputs.ToList(), text), route, route.ValidAppleStarts, text);

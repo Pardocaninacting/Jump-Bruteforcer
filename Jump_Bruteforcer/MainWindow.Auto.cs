@@ -38,7 +38,8 @@ public partial class MainWindow
             (search.CollisionMap.GetCollisionTypes(search.StartX, search.StartY + 1, false) & CollisionType.Solid) != 0;
         StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
             (align ? T("Auto.Align") : "");
-        AutoSectionsNote.Text = blocked ??
+        if(waypoint!=null)StrategyLabel.Text=T("Via.Plan");
+        AutoSectionsNote.Text = waypoint!=null?T("Via.Note"):blocked ??
             T("Auto.SectionNote");
         AutoScaleNotes();
     }
@@ -65,14 +66,14 @@ public partial class MainWindow
         AutoWeightLabel.Text = autoPolicy.FloatFallback ? T("Preset.Precision") : "Double";
         AutoFineLabel.Text = autoPolicy.FloatOnly ? T("Pass.FineFloat") : T("Auto.FineDouble");
         System.Windows.Automation.AutomationProperties.SetName(AutoFine, AutoFineLabel.Text + T("Auto.LimitSuffix"));
-        string? reason = !autoPolicy.FloatFallback ? T("Auto.NeedFloat") :
+        string? reason = waypoint!=null?T("Via.Note"):!autoPolicy.FloatFallback ? T("Auto.NeedFloat") :
             search.CollisionMap.HasVines ? T("Auto.Vines") :
             search.StartingVSpeed != 0 ? T("Auto.Speed") :
             search.CollisionMap.HasApples ? T("Auto.Apples") : null;
         AutoNudge.IsEnabled = reason == null;
         AutoNudge.IsChecked = AutoNudge.IsEnabled && autoPolicy.SetupNudge;
         AutoNudge.ToolTip = reason ?? T("Auto.SetupTip");
-        AutoPhysicsNote.Text = (autoPolicy.FloatOnly ? T("Auto.AllFloat") :
+        AutoPhysicsNote.Text = waypoint!=null?T("Via.Plan"):(autoPolicy.FloatOnly ? T("Auto.AllFloat") :
             autoPolicy.FloatFallback ? T("Auto.OneFloat") : T("Auto.AllDouble")) +
             (reason ?? T("Auto.NoDT"));
         GuidePanel.SetTopic(AutoRefine, AutoRefine.SelectedIndex switch
