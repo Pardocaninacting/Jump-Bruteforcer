@@ -62,6 +62,7 @@ For a narrow jump in a Float32 game, import the map, keep its start and warp, se
 | 05 | If still unsolved | A finer 0.02 grid with weight 3 |
 | 06 · Standard+ | If 01 hit its limit and more than that limit remains | Restart 01 with the remaining budget |
 | 07 · Sections | If budget remains and Auto detects a suitable static room | Try to connect precise landings in Double, carrying the actual state between segments. Start on solid ground at zero vertical speed and target a warp |
+| 08 · Adaptive retry | If budget remains in a supported static room | Try a different grid or roll back to an earlier state. Replay the route from the original start. |
 
 **After solving** defaults to reducing key changes and trying to save frames. Adaptive passes revisit dense inputs and recently edited sections. Select fixed length to keep the frame count, or disable extra refinement to keep the initial solution with ordinary input simplification. Replanning can replace long detours and has a separate state allowance. Screening skips turns that appear necessary given the next landing, jump or horizontal alignment. Disabling it can find more shortcuts at a higher cost.
 

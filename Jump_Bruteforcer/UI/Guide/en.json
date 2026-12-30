@@ -131,12 +131,12 @@
         {
           "id": "autophysics",
           "label": "Double and Float32 fallback",
-          "body": "With fallback enabled, only the fourth planned pass uses Float32. The rest use Double. Lock either precision if you know the engine. Launch alignment is attempted on the precision pass when eligible."
+          "body": "Step 04 and setup taps in step 08 can use Float32. Lock either precision to match the game. Disabling A/D prevents taps in every pass."
         },
         {
           "id": "limits",
           "label": "Pass limits",
-          "body": "The five numbers add up to the main search budget. Each attempt starts at the original position and stops on success. Unused states can fund later attempts. Replanning has a separate budget.",
+          "body": "The five limits add up to the main budget. Steps 06 to 08 use the remaining states. Retries stop at the first verified route. Replanning has a separate limit.",
           "example": "500k = 500,000 states. 1.5M = 1,500,000."
         },
         {
@@ -151,9 +151,9 @@
         },
         {
           "id": "sections",
-          "label": "Standard+ and Sections",
+          "label": "Standard+ / Sections / Adaptive retry",
           "body": "Standard+ retries a capped first pass if more than its original limit remains. Sections can then link precise landings in static rooms using Double. Start on solid ground at zero vertical speed and target a warp. The solver replays the full route from the original start.",
-          "example": "These retries draw from the same total. Neither needs another limit field."
+          "example": "Step 07 needs a solid start, zero speed and a warp goal. In static rooms, step 08 can change the grid or retry from a reached landing with its actual speed and jump state. If enabled, a single setup tap can try another XA. Every result is replayed from Start."
         }
       ]
     },

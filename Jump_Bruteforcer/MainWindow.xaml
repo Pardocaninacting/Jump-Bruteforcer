@@ -472,6 +472,8 @@
                                     <TextBlock Text="{ui:Tr Auto.RestartNote}" Style="{StaticResource DetailNote}"/>
                                     <TextBlock Text="{ui:Tr Auto.Sections}" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
                                     <TextBlock x:Name="AutoSectionsNote" Style="{StaticResource DetailNote}" ui:GuidePanel.Topic="sections"/>
+                                    <TextBlock Text="{ui:Tr Auto.Recovery}" Foreground="{StaticResource Accent}" Margin="0,10,0,0" ui:GuidePanel.Topic="sections"/>
+                                    <TextBlock Text="{ui:Tr Auto.RecoveryNote}" Style="{StaticResource DetailNote}" ui:GuidePanel.Topic="sections"/>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>

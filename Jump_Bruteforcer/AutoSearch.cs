@@ -7,12 +7,13 @@ internal sealed record AutoPolicy(
     int First = 1_000_000, int Compact = 32_000_000, int Swap = 48_000_000,
     int Weighted = 4_000_000, int Fine = 12_000_000,
     bool FloatFallback = true, bool SetupNudge = true, bool FloatOnly = false, bool Refine = true, bool Shorten = true,
-    bool Replan = false, int ReplanLimit = 600_000, bool ScreenTurns = true, bool Adaptive = true)
+    bool Replan = false, int ReplanLimit = 600_000, bool ScreenTurns = true, bool Adaptive = true,
+    RescueMode Rescue = RescueMode.Late)
 {
     public int Total => checked(First + Compact + Swap + Weighted + Fine);
 }
 
-// Each attempt starts at the same input state. Never feed the rounded state
+// Each route starts at the original input state. Never feed the rounded state
 // of one pass into a different precision, or copy an unverified partial path.
 public partial class Search
 {
@@ -161,6 +162,10 @@ public partial class Search
         "Fine Double" => text["Auto.FineDouble"],
         "Standard+" => text["Pass.Restart"],
         "Sections" => text["Pass.Sections"],
+        "Recovery" => text["Pass.Recovery"],
+        "Adaptive grid" => text["Pass.NewGrid"],
+        "Local retry" => text["Pass.Local"],
+        "Setup retry" => text["Pass.Setup"],
         _ => stage
     };
 
@@ -180,6 +185,7 @@ public partial class Search
         string details = "";
         string summary = text.Format("Report.Mode", StageName(text, AutoStage), Physics) +
             (AlsoReplays ? text["Report.Verified"] : text.Format("Report.Only", Physics));
+        if (AutoStage == "Setup retry") summary += text["Report.SetupTap"];
         if (refineAuto)
         {
             var route = Candidates[0];
@@ -357,6 +363,63 @@ public partial class Search
                     incomplete |= !solved;
                     log.Add(new(stage, n, solved ? "Pass.Solved" : "Pass.Incomplete"));
                 }
+            }
+            if (run.Candidates.Count==0 && policy.Rescue!=RescueMode.Off && used<policy.Total &&
+                speed==0 && !map.HasApples && !map.HasVines && !map.JtoolPhysics && map.Platforms.Count==0)
+            {
+                var normal=log.Last(v=>v.Stage is "Standard" or "Standard+");
+                bool capped=log.Any(v=>v.Stage.StartsWith("Fine ",StringComparison.Ordinal) && v.Status=="Pass.Limit");
+                bool taps=policy.SetupNudge && policy.FloatFallback && (policy.Rescue is RescueMode.Full or RescueMode.Late);
+                monitor.SetStage(8,"Recovery",used);
+                var recovery=new Rescue(map,goal,run.GoalDistance,monitor,policy.Total-used);
+                PhysicsMode mode=policy.FloatOnly ? PhysicsMode.Float32 : PhysicsMode.Double;
+                var origin=new PlayerNode(start.X,start.Y,speed,physics:mode).State;
+                Player.AllowNudge=taps;
+                var answer=recovery.Solve(origin,mode,normal.States,capped,policy.Rescue,taps);
+                token.ThrowIfCancellationRequested();
+                int n=recovery.Used;
+                if(n>0)
+                {
+                    stage=answer?.Method ?? "Recovery";
+                    run=CreateRun();
+                    SearchSetup.Apply(run,SearchPreset.Standard);
+                    run.UseFloat32=answer?.Mode==PhysicsMode.Float32 || policy.FloatOnly;
+                    if(answer is {Protected:>0})
+                    {
+                        run.AlignLaunch=true;
+                        run.SetupOnly=true;
+                        run.AllowNudge=true;
+                        run.LaunchFrames=answer.Protected;
+                    }
+                    run.FloodFill();
+                    if(recovery.Visits is { } heat)
+                    {
+                        for(int i=0;i<heat.Length;i++) run.pixelInfo[i]|=heat[i]*CounterStep;
+                        VisualizeSearch.CountStates(new BucketQueue(),run.ExtractCounts());
+                    }
+                    VisualizeSearch.HeuristicMap(run.GoalDistance);
+                    bool solved=false;
+                    if(answer!=null && run.ReachesGoal(answer.Keys))
+                    {
+                        var root=run.Root();
+                        run.SetSolution(root,run.SimplifyInputs(answer.Keys,run.LaunchFrames));
+                        if(run.refineAuto) run.RefineAutoInputs(n);
+                        if(!run.ReachesGoal(run.lastInputs) ||
+                            !run.lastInputs.Take(answer.Protected).SequenceEqual(answer.Keys.Take(answer.Protected)) ||
+                            run.lastInputs.Skip(answer.Protected).Any(k=>(k&(Input.NudgeLeft|Input.NudgeRight))!=0))
+                        {
+                            run.SetSolution(root,answer.Keys);
+                            run.refineAuto=false;
+                        }
+                        run.CollectCandidates(new SearchResult(run.Strat,run.Macro,true,n));
+                        solved=run.Candidates.Count==1;
+                        if(solved) SearchOutput.WriteStates(root,run.Candidates[0].Inputs,map);
+                    }
+                    used+=n;
+                    incomplete|=!solved;
+                    log.Add(new(stage,n,solved ? "Pass.Solved" : "Pass.Incomplete"));
+                }
+                else Player.AllowNudge=false;
             }
             return Finish();
         }

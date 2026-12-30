@@ -32,7 +32,11 @@ public partial class MainWindow
         BudgetLabel.Text = SearchSetup.Count(autoPolicy.Total) + (autoPolicy.Replan
             ? " + " + SearchSetup.Count(autoPolicy.ReplanLimit) : T("Auto.Max"));
         string? blocked = SectionRestriction();
-        StrategyLabel.Text = T("Auto.Steps", blocked == null ? 7 : 6) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
+        bool retry = mapA != null && search.StartingVSpeed == 0 && !search.CollisionMap.HasVines &&
+            !search.CollisionMap.HasApples && !search.CollisionMap.JtoolPhysics && search.CollisionMap.Platforms.Count == 0 &&
+            (uint)search.StartX < Map.WIDTH && search.StartY >= 0 && search.StartY < Map.HEIGHT &&
+            (search.CollisionMap.GetCollisionTypes(search.StartX, search.StartY + 1, false) & CollisionType.Solid) != 0;
+        StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
             (align ? T("Auto.Align") : "");
         AutoSectionsNote.Text = blocked ??
             T("Auto.SectionNote");
