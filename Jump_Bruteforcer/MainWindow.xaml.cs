@@ -197,14 +197,15 @@ public partial class MainWindow : Window
 
     private void ShowMap(Map map, string name)
     {
+        AnalysisTools.Visibility = Visibility.Collapsed;
         waypoint=null;
         StopVia();
         CloseGuide(false);
         ClearResult();
         if (SettingsPanel.IsVisible) ShowSettings(false);
         FileName.Text = name;
-        mapA = CollisionImage.ForDisplay(map.Bmp);
-        mapB = map.AppleFrameB == null ? null : CollisionImage.ForDisplay(map.AppleFrameB);
+        mapA = CollisionImage.ForDisplay(map.Bmp, map.CollisionMap);
+        mapB = map.AppleFrameB == null ? null : CollisionImage.ForDisplay(map.AppleFrameB, map.CollisionMap);
         search.CollisionMap = map.CollisionMap;
         if (!map.HasJtoolObjects) search.UseJtoolPhysics = false;
         VineMode.Visibility = map.HasJtoolObjects ? Visibility.Visible : Visibility.Collapsed;
@@ -745,8 +746,12 @@ public partial class MainWindow : Window
         else if (SettingsPanel.IsVisible && !NudgeCost.IsDropDownOpen && !Slots.IsDropDownOpen && !AutoFloat.IsDropDownOpen &&
             !AutoRefine.IsDropDownOpen) ShowSettings(false);
         else if (expandedResult && !RoutePicker.IsDropDownOpen) ExpandSolution(false);
-        else if (WallOpen && !WallMode.IsDropDownOpen && !ViaXA.IsDropDownOpen && !ApplePicker.IsDropDownOpen &&
-                 !RoutePicker.IsDropDownOpen && !AdviceMode.IsDropDownOpen && !SettingsPanel.IsVisible) WallClose(sender,e);
+        else if (!busy && AnalysisOpen && !WallMode.IsDropDownOpen && !ViaXA.IsDropDownOpen && !ApplePicker.IsDropDownOpen &&
+                 !RoutePicker.IsDropDownOpen && !AdviceMode.IsDropDownOpen && !SettingsPanel.IsVisible)
+        {
+            if (WallOpen) WallClose(sender, e);
+            else ToggleAnalysis(sender, e);
+        }
         else if (!busy && mapA == null && showPresets && !SettingsPanel.IsVisible) ToggleStartOptions(sender,e);
         else return;
         e.Handled = true;
@@ -850,6 +855,14 @@ public partial class MainWindow : Window
         PixelLabel.Text = $"X {pick.X}  XA {CoordinateText.XAlign(pick.X)}  Y {CoordinateText.Exact(pick.StartY)}";
         CellLabel.Text = invalid ? (pick.ValidStart ? T("Pick.Invalid") : T("Pick.Out"))
             : selection?.Result.Snapped == true ? T("Pick.Snap") : kindLabel;
+        if (!invalid && selection?.Result.Snapped != true && search.CollisionMap.HasVines)
+        {
+            var vines = search.CollisionMap.GetVineDistances(pick.X, goal ? pick.GoalRow : pick.StartRow);
+            bool right = vines.LeftFacingRight != VineDistance.FAR;
+            bool left = vines.RightFacingRight != VineDistance.FAR;
+            if (left || right)
+                CellLabel.Text += " · " + T("Cell.Vine") + (left && right ? " ↔" : left ? " ←" : " →");
+        }
         CellLabel.Foreground = (Brush)FindResource(invalid ? "ErrorColor" : kind switch
         {
             CollisionType.Killer => "ErrorColor", CollisionType.None => goal ? "GoalColor" : "StartColor",

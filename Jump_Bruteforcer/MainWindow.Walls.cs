@@ -32,7 +32,7 @@ public partial class MainWindow
     private void SelectWallTrail(){
         wallRoute=null;
         if(hasResults && search.SelectedCandidateIndex>=0 && search.SelectedCandidateIndex<search.Candidates.Count &&
-            (WallOpen||shownAdvice?.Pick!=null)){
+            (WallOpen || ShowSuggestion)){
             var c=search.Candidates[search.SelectedCandidateIndex];
             wallRoute=search.ChangesFor(c,waypoint??shownAdvice?.Pick?.Floor,completed?.Source);
         }

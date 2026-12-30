@@ -89,19 +89,19 @@
         {
           "id": "waypoint",
           "label": "Waypoint and suggestions",
-          "body": "In Auto, choose Waypoint and click a platform or drag a rectangle. Set XA, standing or double jump requirements, then press F5. Clear removes the constraint.",
+          "body": "In Auto, open Tools above the map and choose Waypoint. Click a platform or drag a rectangle. Set XA, standing or double jump requirements, then press F5. Closing Tools keeps the waypoint active. Clear removes it.",
           "example": "By default, Auto only suggests a waypoint based on a small sample of jumps. You can try it within the same budget or choose Set waypoint to edit it. Full replay passed means the current route matches the suggestion."
         },
         {
           "id": "walls",
           "label": "XA changes and walls",
-          "body": "Choose XA above the map. Select XA 0, 1 or 2 to see possible walls. Arrows show the approach direction. X is the player position after contact. A candidate may be unreachable.",
+          "body": "Open Tools above the map and choose XA. Select XA 0, 1 or 2 to see possible walls. Arrows show the approach direction. X is the player position after contact. A candidate may be unreachable.",
           "example": "On Route, use the arrows to step through changes and select the frame to inspect it. A dashed path reaches the waypoint only. Press Esc to return to the suggestion or waypoint."
         },
         {
           "id": "layers",
           "label": "Map, Visits and Heuristic",
-          "body": "Map shows collisions and the path. Visits shows where the solver explored. Heuristic shows estimated distance to the goal. For Auto, the heat map is for the final pass. Sections shows queued positions only.",
+          "body": "Map shows collisions and the path. Green lines mark vines. Arrows point in the boost direction. Gray and red outlines still mark solid and lethal boundaries where vines overlap them. Visits shows where the solver explored. Heuristic shows estimated distance to the goal. For Auto, the heat map is for the final pass. Sections shows queued positions only.",
           "example": "Wheel to zoom. Middle-drag or Shift+drag to pan. Fit restores the full view."
         }
       ]
@@ -131,8 +131,8 @@
         },
         {
           "id": "maze",
-          "label": "XA maze · sticky vines",
-          "body": "Appears on vine maps. Uses the tested Jtool GMS rules, Float32 and multi-state retry. A/D starts off. A timed search on vines and apples can be large. Try this preset if those movement rules match the game."
+          "label": "XA maze",
+          "body": "Appears on vine maps. Map files tell you where vines are. The game determines how to boost. If a boost requires both jump and a fresh press away from a vine, try this preset. It uses the tested Jtool GMS rules, Float32 and multi-state retry. A/D starts off."
         },
         {
           "id": "custom",
@@ -227,13 +227,14 @@
         {
           "id": "jtool",
           "label": "Jtool GMS physics",
-          "body": "Selects the tested Jtool 6.1 YoYoYo movement rules with collision order 125643. Vines retain horizontal speed, gravity flips immediately and platforms resolve before hazards. Hold jump and press away from a sticky vine to boost.",
+          "body": "Selects the tested Jtool 6.1 YoYoYo movement rules with collision order 125643. Holding away on a vine preserves horizontal speed. Press away with jump held or press both together to boost. Gravity flips immediately and platforms resolve before hazards.",
           "example": "Appears for vines, platforms and gravity arrows. Select numerical precision separately."
         },
         {
           "id": "vine",
           "label": "Vine contact and boost",
-          "body": "Under the Jtool GMS rules with normal gravity, contact sets downward speed to 2 px per frame. Hold jump and press away from the vine to boost. Check the contact frame and exit direction when comparing engines."
+          "body": "Under the default rules, holding away can trigger a vine boost. Under Jtool GMS rules, continuing to hold away preserves horizontal speed. A fresh press moves 3 px, or 15 px if you are holding jump.",
+          "example": "With a vine on the left, press Jump and Right together or hold Jump and press Right. If already holding Right, release it first. Under normal gravity, vine contact sets downward speed to 2 px per frame."
         },
         {
           "id": "launch",
@@ -327,7 +328,7 @@
         {
           "id": "autogrid",
           "label": "Auto retry grid",
-          "body": "Multi-state retry uses Y/VY scales 6/8 on sticky vines or cycling apples, 10/10 elsewhere. Clear this setting to edit the retry scales."
+          "body": "Multi-state retry uses Y/VY scales 6/8 for vines under Jtool GMS physics or for cycling apples. Other cases use 10/10. Clear this setting to edit the retry scales."
         },
         {
           "id": "slots",

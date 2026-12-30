@@ -98,7 +98,7 @@ public partial class MainWindow
     }
     private void PaintVia(Waypoint? mark)
     {
-        bool suggested=mark==null&&!pickingVia&&autoMode&&shownAdvice?.Pick!=null;
+        bool suggested = mark == null && ShowSuggestion;
         if(suggested)mark=shownAdvice!.Pick!.Floor;
         ViaShape.StrokeDashArray=suggested?new System.Windows.Media.DoubleCollection{4,2}:null;
         ViaArrow.Visibility=ViaShape.Visibility=mark==null?Visibility.Collapsed:Visibility.Visible;

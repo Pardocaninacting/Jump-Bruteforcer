@@ -95,11 +95,12 @@ namespace Jump_Bruteforcer
             var mapBounds = new RectangleGeometry(new Rect(0, 0, WIDTH, HEIGHT));
             drawingGroup.Children.Add(new GeometryDrawing(Brushes.Transparent, new Pen(), mapBounds));
 
-            var query = from o in Objects
-                        where o.CollisionType != CollisionType.None
-                        select o;
-            foreach (Object o in query)
+            // Vine contact lives in a separate distance field. Draw its sprites
+            // first (None sorts first) so solids and hazards stay legible.
+            foreach (Object o in Objects)
             {
+                if (o.CollisionType == CollisionType.None &&
+                    o.ObjectType is not (ObjectType.VineLeft or ObjectType.VineRight)) continue;
                 BitmapSource img = o.ObjectType == ObjectType.Apple
                     ? (second ? appleB : appleA) : toImage[o.ObjectType];
                 // Match the hitbox grid exactly. DPI-scaled sizes blend pixels at overlapping sprite edges.

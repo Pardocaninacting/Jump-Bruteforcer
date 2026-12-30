@@ -55,10 +55,29 @@ public partial class MainWindow
         }
     }
 
+    private bool AnalysisOpen => AnalysisTools.Visibility == Visibility.Visible;
+
+    private void ToggleAnalysis(object sender, RoutedEventArgs e)
+    {
+        if (busy || mapA == null) return;
+        AnalysisTools.Visibility = ShowIf(!AnalysisOpen);
+        if (!AnalysisOpen)
+        {
+            if (WallOpen) WallClose(sender, e);
+            // Cancel an unfinished selection, but keep a pinned constraint visible.
+            StopVia();
+            return;
+        }
+        RefreshVia();
+        if (ShowSuggestion) SelectWallTrail();
+    }
+
     private void RefreshMapTools()
     {
         if (WallBar == null || WaypointStrip == null) return;
         WaypointStrip.Visibility = ShowIf(!WallOpen);
+        SetToolActive(AnalysisButton, AnalysisOpen);
+        AnalysisChevron.ScaleX = AnalysisOpen ? -1 : 1;
         SetToolActive(WallsButton, WallOpen);
         SetToolActive(ViaPick, pickingVia || waypoint != null);
     }

@@ -7,6 +7,7 @@ namespace Jump_Bruteforcer;
 public partial class MainWindow
 {
     private Advice? shownAdvice;
+    private bool ShowSuggestion => AnalysisOpen && autoMode && !pickingVia && waypoint == null && shownAdvice?.Pick != null;
 
     private void PresentAdvice(Advice? info)
     {
@@ -19,9 +20,8 @@ public partial class MainWindow
     private void RefreshAdvice()
     {
         if(AdviceBar==null)return;
-        bool visible=autoMode && !pickingVia && waypoint==null && shownAdvice?.Pick!=null;
-        AdviceBar.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-        if(!visible||shownAdvice?.Pick is not {} pick)return;
+        AdviceBar.Visibility = ShowIf(ShowSuggestion);
+        if (!ShowSuggestion || shownAdvice?.Pick is not {} pick) return;
         var a=pick.Floor;
         AdviceArea.Text=T("Suggest.Gate",a.Left,a.Right,a.Top,a.XA);
         string evidence=T("Suggest.Hint",pick.Next.Top,a.XA,pick.Hits,pick.Samples);

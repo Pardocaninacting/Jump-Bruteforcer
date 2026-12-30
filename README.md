@@ -48,15 +48,15 @@ The sidebar shows the current physics, numeric precision, retry strategy and sta
 | **Precision** | Legacy, Float32 | Check launch heights where supported. Allow A/D only for setup. Use A* weight 3 with a shared budget of 4M states and a 0.02 retry on exhaustion. |
 | **XA maze** (maps with vines) | Jtool GMS, Float32 | Multi-state retry after 12M states or an exhausted first pass, up to 150M total. |
 
-The three manual presets request one route with simplified inputs, allow cactus and leave frame minimization off. They preserve the start, goal, speed, apple tick, snap choices and stored A/D cost. **Standard** and **XA maze** turn off A/D and launch alignment. The map can suggest **Try XA maze**. Check that your game uses these vine rules before selecting it. Importing a map does not automatically enable Jtool physics.
+The three manual presets request one route with simplified inputs, allow cactus and leave frame minimization off. They preserve the start, goal, speed, apple tick, snap choices and stored A/D cost. **Standard** and **XA maze** turn off A/D and launch alignment. A map identifies vine locations. The game determines how they work. If boosting requires jump and a fresh press away from a vine, try **XA maze**. Importing a map leaves Jtool physics off unless you already enabled it.
 
 For a narrow jump in a Float32 game, import the map, keep its start and warp, select **Precision** and press **F5**. The sidebar shows which assists are active. If the game does not support one-pixel nudges, turn off **Allow A/D** in **Options** first. An aligned solution shows the last preparation frame, exact Y, X and XA. With **Setup only**, it also shows the frame and XA change for a nudge, or confirms no nudge was used. The route can be longer than one found at weight 1.
 
 ### Automatic search
 
-Use **Waypoint** in Auto to require a visit to a floor or area. Click a floor to select its span or drag a box. Set an XA, require a landing with **Stand**, or require an available double jump on entry. The route must reach both the waypoint and the final goal in one continuous replay.
+In Auto, open **Tools** above the map and choose **Waypoint** to require a visit to a floor or area. Click a floor to select its span or drag a box. Set an XA, require a landing with **Stand**, or require an available double jump on entry. The route must reach both the waypoint and the final goal in one continuous replay. Closing **Tools** keeps your waypoint visible and active until you choose **Clear**.
 
-Choose **XA** to view possible wall contacts or step through changes on a replayed route. A partial route confirms only the approach to a waypoint. Auto suggests waypoints by default. Trying a suggestion is optional and uses the existing search budget.
+Choose **Tools** → **XA** to view possible wall contacts or step through changes on a replayed route. A partial route confirms only the approach to a waypoint. Open **Tools** to see any suggestions from Auto. Trying a suggestion is optional and uses the existing search budget.
 
 **Waypoint advice** can suggest a platform and XA when coarse retries stall. The samples show which approaches worked locally. They do not prove that every route must go through that platform. **Try suggestions automatically** spends up to 20M unused coarse states testing a suggestion. A manual waypoint takes precedence.
 
@@ -117,7 +117,7 @@ Choose a manual preset, then **Options** → **Parameters**. **Single**, **Fine 
 | First pass limit | Must be smaller than the total. Fine retry accepts 0 to wait for the first pass to exhaust its queue. Multi-state defaults to 12M. A positive limit can trigger a retry even with work left in the first queue. |
 | Y scale and VY scale | Independent integer scales from 1 to 1000 for each pass. A scale of 10 rounds the duplicate key in steps of 0.1, 50 in steps of 0.02, and 1000 in steps of 0.001. The queued state, collision checks and replay keep the chosen physics precision. |
 | Weight | Multiplier from 1 to 100 on the A* distance estimate. First pass and Fine retry default to 1, Multi-state retry to 2. The Precision preset uses 3 for both passes. Larger values can favor progress toward the goal at the expense of route length. |
-| Auto retry grid | Multi-state uses Y/VY scales 6/8 with sticky vines or cycling apples and 10/10 elsewhere. Clear this box to edit them. |
+| Auto retry grid | Multi-state uses Y/VY scales 6/8 for vines under Jtool GMS physics or for cycling apples and 10/10 elsewhere. Clear this box to edit them. |
 | States per key | In sensitive regions, Multi-state keeps 1, 2 or 4 representatives. Two splits by the parity of the projected row three frames ahead. Four also considers the row eight frames ahead. |
 | Collect routes (target) | Aim for 2–64 routes. The default is 8. Grouping similar routes and trying other jump timings can produce fewer or more results. Requesting alternatives switches off Multi-state and launch alignment. |
 
@@ -137,9 +137,11 @@ The latest diagnostic trace is saved separately in `%LOCALAPPDATA%\Jump Brutefor
 
 ### Jtool GMS physics
 
+Green lines on the map and in **Inspect frames** mark vines. The arrows point in the boost direction. Where a vine overlaps a wall or hazard, the gray or red outline still marks the collision boundary.
+
 On maps with vines, gravity arrows or platforms, **Options** → **Jtool GMS physics** selects the tested Jtool 6.1 YoYoYo rules with collision order `125643` and immediate gravity flips. It applies to the search and replay. Leave it off for the original rules. **Float32 (Y, VY)** is a separate setting.
 
-- Sticky vines use a one-pixel contact distance independent of facing. Press away to move 3 px, or hold jump and press away to boost 15 px. Holding the direction across consecutive contacts preserves horizontal speed. Standing on a solid prevents a vine jump.
+- Jtool GMS uses a one-pixel vine contact distance independent of facing. Press away to move 3 px. To boost 15 px, hold jump and press away or press both on the same frame. Holding the direction across consecutive contacts preserves horizontal speed. Standing on a solid prevents a vine jump.
 - A gravity arrow shifts the player origin by 4 px, resets vertical speed and restores the air jump on contact. Inverted collisions and warps check the mask 4 px below the origin. A manual goal still refers to the origin.
 - Platforms resolve before hazards. The solver checks for a hazard again at the landing position. Inverted platform landings use the platform Y plus 24 px.
 
@@ -149,7 +151,7 @@ These settings vary across engines. The OpenGMK text macro uses taps for jump an
 
 For **I wanna ←**, load the map, keep PlayerStart and Warp, and select **Try XA maze** or **XA maze**. Check that the initial vertical speed and apple tick are both 0. The sidebar should show **Jtool GMS**, **Float32**, **Multi-state retry** and **150M states**. Choose **Start search**. Both passes use the same physics, initial speed, apple clock and input restrictions.
 
-With the XA maze preset, the second pass keeps X exact and uses a heuristic weight of 2. On maps with sticky Jtool vines or cycling apples, the duplicate key rounds Y and vertical speed at scales 6 and 8. Other maps retain the ordinary 0.1 resolution. Near vines, gravity arrows, warps and changing apple pixels it keeps up to four representatives per key, distinguished by the parity of projected rows after 3 and 8 frames. On maps without vines it also does this around hazards. These projections only choose which candidates to retain. Every movement uses the full simulated state.
+With the XA maze preset, the second pass keeps X exact and uses a heuristic weight of 2. On maps with Jtool GMS vines or cycling apples, the duplicate key rounds Y and vertical speed at scales 6 and 8. Other maps retain the ordinary 0.1 resolution. Near vines, gravity arrows, warps and changing apple pixels it keeps up to four representatives per key, distinguished by the parity of projected rows after 3 and 8 frames. On maps without vines it also does this around hazards. These projections only choose which candidates to retain. Every movement uses the full simulated state.
 
 For cycling apples the retry tracks possible arrival ticks along each path. It can insert real neutral inputs where waiting is safe on both sprites. The finished inputs must replay from the selected start. Fixed apple settings stay fixed. The retry can use several GB of memory. It trades search breadth for extra precision near obstacles and may miss a route that ordinary uncapped A* finds. Reaching the limit is inconclusive.
 

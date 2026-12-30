@@ -136,8 +136,6 @@ internal static class SearchSetup
             return T("Advice.Apple");
         if (s.CollisionMap.HasVines && s.RetryMultiState && (!s.UseFloat32 || !s.UseJtoolPhysics))
             return T("Advice.Jtool");
-        if (s.CollisionMap.HasVines && Current(s) == SearchPreset.Standard)
-            return T("Advice.Vine");
         return "";
     }
 }

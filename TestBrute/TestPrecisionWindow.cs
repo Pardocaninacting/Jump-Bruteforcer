@@ -20,10 +20,12 @@ public class TestPrecisionWindow
     [Fact]
     public void RealPrecisionWorkflowUsesWpfWindows() => RunWindow(async window =>
     {
+        VerifyVineDisplay(window);
         LoadMap(window);
         await Dispatcher.Yield(DispatcherPriority.Loaded);
         Assert.Equal(3, window.AdviceMode.Items.Count);
         Assert.Equal(1, window.AdviceMode.SelectedIndex);
+        VerifyMapTools(window);
         var search = (Search)window.DataContext;
         Point floor = Screen(window, 410, 407.7);
         Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 430, 407.7)));
@@ -285,6 +287,94 @@ public class TestPrecisionWindow
         await VerifyVineMode(window);
         await VerifySearchPanel(window);
     });
+
+    private static void VerifyVineDisplay(MainWindow window)
+    {
+        var room = new Map(new()
+        {
+            new(160, 240, ObjectType.VineLeft), new(320, 240, ObjectType.VineRight),
+            new(160, 272, ObjectType.VineLeft), new(160, 304, ObjectType.Block),
+            new(320, 304, ObjectType.VineRight), new(320, 304, ObjectType.KillerBlock),
+            new(600, 400, ObjectType.Apple), new(420, 200, ObjectType.PlayerStart)
+        });
+        foreach (var source in new[] { room.Bmp, room.AppleFrameB! })
+        {
+            var image = CollisionImage.ForDisplay(source, room.CollisionMap);
+            uint Pixel(int x, int y)
+            {
+                uint[] pixel = new uint[1];
+                image.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+                return pixel[0];
+            }
+            Assert.NotEqual(0u, Pixel(184, 250));
+            Assert.Equal(Pixel(184, 250), Pixel(327, 250));
+            Assert.Equal(Pixel(184, 250), Pixel(184, 275));
+            Assert.Equal(0u, Pixel(160, 250));
+            Assert.Equal(0u, Pixel(350, 250));
+            Assert.Equal(0u, Pixel(437, 223));
+            // Both faces remain visible inside a solid or killer, without
+            // covering the collision boundary or spilling into free space.
+            Assert.Equal(0xff384043u, Pixel(190, 310));
+            Assert.Equal(0xff78d986u, Pixel(195, 310));
+            Assert.Equal(0xff8f999bu, Pixel(196, 310));
+            Assert.Equal(0u, Pixel(197, 310));
+            Assert.Equal(0xff78d986u, Pixel(316, 310));
+            Assert.Equal(0xffef695eu, Pixel(315, 310));
+            Assert.Equal(0u, Pixel(314, 310));
+        }
+        Assert.Equal(CollisionType.None, room.CollisionMap.Collision[190, 250]);
+        Assert.Equal(VineDistance.INSIDE, room.CollisionMap.GetVineDistance(190, 250, ObjectType.VineLeft, true));
+        Call(window, "ShowMap", new Map(new()
+        {
+            new(160, 240, ObjectType.VineLeft), new(320, 240, ObjectType.VineRight)
+        }), "vine.jmap");
+        window.UpdateLayout();
+        Assert.True(window.MazePreset.IsVisible);
+        Assert.False(window.AdvicePanel.IsVisible);
+        Assert.True(window.BeginSelection(MouseButton.Left, Screen(window, 197, 250)));
+        Assert.Contains("Vine →", window.CellLabel.Text);
+        window.MoveSelection(Screen(window, 314, 250));
+        Assert.Contains("Vine ←", window.CellLabel.Text);
+        window.MoveSelection(Screen(window, 300, 250));
+        Assert.DoesNotContain("Vine", window.CellLabel.Text);
+        Call(window, "CancelSelection");
+    }
+
+    private static void VerifyMapTools(MainWindow window)
+    {
+        void Click(Button button)
+        {
+            Assert.True(button.IsVisible && button.IsEnabled, button.Name);
+            Call(button, "OnClick");
+            window.UpdateLayout();
+        }
+        var floor = new Waypoint(400, 407, 420, 407, 1, true);
+        var proposal = new Proposal(floor, new(450, 350, 480, 350), 410, 407, 1, 2, 4, 10, .5);
+        Call(window, "PresentAdvice", new Advice(proposal, 100, 1, "", ""));
+        window.UpdateLayout();
+        Assert.False(window.ViaPick.IsVisible || window.WallsButton.IsVisible ||
+            window.AdviceBar.IsVisible || window.ViaShape.IsVisible || window.ViaArrow.IsVisible);
+
+        Click(window.AnalysisButton);
+        Assert.True(window.ViaPick.IsVisible && window.AdviceBar.IsVisible && window.ViaShape.IsVisible);
+        Click(window.WallsButton);
+        Assert.True(window.WallBar.IsVisible);
+        Click(window.AnalysisButton);
+        Assert.False(window.WallBar.IsVisible || window.ViaShape.IsVisible);
+        Assert.Empty(window.WallOverlay.Children);
+
+        Click(window.AnalysisButton);
+        Click(window.AdvicePin);
+        Click(window.AnalysisButton);
+        Assert.True(window.ViaBar.IsVisible && window.ViaShape.IsVisible);
+        Click(window.ViaClear);
+        Assert.False(window.ViaBar.IsVisible || window.ViaShape.IsVisible);
+        Click(window.AnalysisButton);
+        Click(window.ViaPick);
+        Assert.True(window.ViaHint.IsVisible);
+        Click(window.AnalysisButton);
+        Assert.False(window.ViaHint.IsVisible);
+    }
 
     private static void VerifyGuide(MainWindow window)
     {

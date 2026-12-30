@@ -165,17 +165,28 @@
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="ZoomTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="ViaPick" ui:GuidePanel.Topic="waypoint" ToolTipService.ShowOnDisabled="True" Click="ToggleVia" Style="{StaticResource Tool}">
+                            <StackPanel x:Name="AnalysisTools" Orientation="Horizontal" Visibility="Collapsed">
+                                <Button x:Name="ViaPick" ui:GuidePanel.Topic="waypoint" ToolTipService.ShowOnDisabled="True" Click="ToggleVia" Style="{StaticResource Tool}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource ToolIcon}" Data="M1,6 V1 H6 M10,1 H15 V6 M15,10 V15 H10 M6,15 H1 V10 M5,8 H11 M8,5 V11"/>
+                                        <TextBlock x:Name="ViaText" Text="{ui:Tr Via.Name}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="WallsButton" ui:GuidePanel.Topic="walls" Style="{StaticResource Tool}" Click="WallToggle"
+                                        AutomationProperties.Name="{ui:Tr Walls.Button}" ToolTip="{ui:Tr Walls.Help}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource ToolIcon}" Data="M1,4 H15 L12,1 M15,12 H1 L4,15"/>
+                                        <TextBlock Text="{ui:Tr Walls.Button}"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <Button x:Name="AnalysisButton" Style="{StaticResource Tool}" Click="ToggleAnalysis"
+                                    AutomationProperties.Name="{ui:Tr Map.Tools}" ToolTip="{ui:Tr Map.ToolsTip}" ui:GuidePanel.Topic="waypoint">
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource ToolIcon}" Data="M1,6 V1 H6 M10,1 H15 V6 M15,10 V15 H10 M6,15 H1 V10 M5,8 H11 M8,5 V11"/>
-                                    <TextBlock x:Name="ViaText" Text="{ui:Tr Via.Name}"/>
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="WallsButton" ui:GuidePanel.Topic="walls" Style="{StaticResource Tool}" Click="WallToggle"
-                                    AutomationProperties.Name="{ui:Tr Walls.Button}" ToolTip="{ui:Tr Walls.Help}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource ToolIcon}" Data="M1,4 H15 L12,1 M15,12 H1 L4,15"/>
-                                    <TextBlock Text="{ui:Tr Walls.Button}"/>
+                                    <Path Style="{StaticResource ToolIcon}" Data="M5,1 L1,5 5,9" RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform><ScaleTransform x:Name="AnalysisChevron"/></Path.RenderTransform>
+                                    </Path>
+                                    <TextBlock Text="{ui:Tr Map.Tools}"/>
                                 </StackPanel>
                             </Button>
                             <Border Style="{StaticResource ToolRule}"/>
