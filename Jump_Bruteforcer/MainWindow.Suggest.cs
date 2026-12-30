@@ -11,6 +11,7 @@ public partial class MainWindow
     private void PresentAdvice(Advice? info)
     {
         shownAdvice=info?.Pick!=null ? info : null;
+        RefreshWalls();
         RefreshAdvice();
         PaintVia(waypoint);
     }
@@ -26,7 +27,7 @@ public partial class MainWindow
         AdviceEvidence.Text=T("Suggest.Hint",pick.Next.Top,a.XA,pick.Hits,pick.Samples);
         AdviceEvidence.ToolTip=AdviceArea.ToolTip=T("Suggest.Detail",pick.X,pick.Y,
             pick.Next.Left,pick.Next.Right,pick.Next.Top,pick.Samples);
-        AdviceStatus.Text=T("Suggest."+(busy?shownAdvice.Attempted&&!shownAdvice.Confirmed?"Miss":autoPolicy.Guide==Guidance.Try?"Working":"Pending":
+        AdviceStatus.Text=T("Suggest."+(busy?shownAdvice.Attempted&&!shownAdvice.Confirmed?"Miss":autoPolicy.Guide is Guidance.Try or Guidance.FirstWall?"Working":"Pending":
             shownAdvice.Confirmed?"Good":shownAdvice.Attempted?"Miss":search.Candidates.Count>0?"Mismatch":"Local"));
         AdviceStatus.Foreground=(Brush)FindResource(!busy && shownAdvice.Confirmed?"StartColor":"GoalColor");
         bool seek=!busy && hasResults && shownAdvice.Confirmed && search.SuggestedFrame>=0;
@@ -54,6 +55,10 @@ public partial class MainWindow
         bool unavailable=search.CollisionMap.HasApples||search.CollisionMap.HasVines||search.CollisionMap.JtoolPhysics||
             search.CollisionMap.Platforms.Count!=0||search.StartingVSpeed!=0;
         AdviceMode.IsEnabled=waypoint==null&&!unavailable;
+        if(!unavailable && waypoint==null && autoPolicy.Guide==Guidance.FirstWall){
+            AdviceNote.Text=T("Walls.FirstHelp");
+            return;
+        }
         AdviceNote.Text=T("Suggest."+(waypoint!=null?"Already":unavailable?"NotAvailable":
             autoPolicy.Guide==Guidance.Off?"No":autoPolicy.Guide==Guidance.Try?"HowTry":"How"));
     }

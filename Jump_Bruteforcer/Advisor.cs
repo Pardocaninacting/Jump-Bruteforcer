@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Jump_Bruteforcer;
 
-internal enum Guidance { Off, Suggest, Try }
+internal enum Guidance { Off, Suggest, Try, FirstWall }
 internal sealed record Proposal(Waypoint Floor, Waypoint Next, int X,int Y,int Seen,
     int Hits,int Samples,int FirstFrames,double Fraction);
 internal sealed record Advice(Proposal? Pick,int States,double Ms,string Reason,string Detail,
@@ -26,7 +26,7 @@ internal sealed class Advisor(CollisionMap map,uint[,] h,uint[] heat,PhysicsMode
     private bool Foot(int x,int y)=>h[x,y]!=uint.MaxValue&&(map.Collision[x,y]&Blocked)==0&&
         (map.Collision[x,y+1]&CollisionType.Solid)!=0;
     private readonly HashSet<ulong> seen=[];
-    private readonly Queue<(State State,int Depth)> queue=[];
+    private readonly Queue<(State State,int Depth,int Link)> queue=[];
     private readonly NeighborCandidate[] moves=new NeighborCandidate[PlayerNode.MaxNeighborCount];
     private static readonly StateGrid grid=new(3,4);
     private static double Lift(double v){
@@ -37,15 +37,25 @@ internal sealed class Advisor(CollisionMap map,uint[,] h,uint[] heat,PhysicsMode
     private static readonly double Full=Air+Lift(PhysicsParams.SJUMP_VSPEED);
     // Take off from the edge toward the next surface. Keeping the phase
     // distinguishes the launch we want to test from a detour to fetch it.
+    private PathLinkStore? touchLinks;
+    internal int Spent=>used;
+    internal List<Input>? Depart(State s,Waypoint a,Waypoint b,int limit){
+        SetJump(s);
+        var result=Jump(new(a.Left,a.Right,a.Top,0,0),new(b.Left,b.Right,b.Top,0,0),a.XA,0,limit);
+        return result>0?outgoing:null;
+    }
+    private State? real;
+    private List<Input>? outgoing;
+    private void SetJump(State s){real=s;touchLinks=new();touchLinks.ReserveRootSentinel();}
     private int Jump(Ledge a,Ledge b,int phase,double fraction,int limit)
     {
         bool right=b.Left+b.Right>a.Left+a.Right;
         int x=right?a.Right-(a.Right-phase+Step)%Step:a.Left+(phase-a.Left%Step+Step)%Step;
-        var root=new PlayerNode(x,a.Row+fraction,0,physics:mode).State;
+        var root=real??new PlayerNode(x,a.Row+fraction,0,physics:mode).State;
         var dest=b.Mark();
         seen.Clear();queue.Clear();
         seen.Add(PlayerNode.StateKey(root,true,grid));
-        queue.Enqueue((root,0));used++;
+        queue.Enqueue((root,0,0));used++;
         while(queue.TryDequeue(out var node)){
             if((used&511)==0)monitor.Check(used);
             var s=node.State;
@@ -61,9 +71,13 @@ internal sealed class Advisor(CollisionMap map,uint[,] h,uint[] heat,PhysicsMode
                 if(t.RoundedY+1<H && Foot(t.X,t.RoundedY)&& !dest.Inside(t.X,t.RoundedY))continue;
                 if(!seen.Add(move.Key))continue;
                 used++;
-                if(dest.Matches(t,map))return node.Depth+1;
+                int link=touchLinks==null?0:touchLinks.Add(node.Link,move.Input);
+                if(dest.Matches(t,map)){
+                    if(touchLinks!=null)outgoing=SearchOutput.GetInputs(link,touchLinks);
+                    return node.Depth+1;
+                }
                 if(used>=limit)return -1;
-                queue.Enqueue((t,node.Depth+1));
+                queue.Enqueue((t,node.Depth+1,link));
             }
         }
         return 0;

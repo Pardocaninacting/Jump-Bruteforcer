@@ -61,7 +61,7 @@ public partial class Search
     }
 
     private static Search RunGuided((int X,double Y) start,(int X,int Y) goal,CollisionMap map,
-        double speed,int tick,AutoPolicy p,Waypoint mark,SearchMonitor monitor,int offset=0,int steps=0)
+        double speed,int tick,AutoPolicy p,Waypoint mark,SearchMonitor monitor,int offset=0,int steps=0,Waypoint? next=null)
     {
         var watch=Stopwatch.StartNew();
         bool saved=Player.AllowNudge;
@@ -87,7 +87,7 @@ public partial class Search
                 monitor.SetStage(steps+log.Count+1,"Via",offset+used);
                 int limit=p.Total-used;
                 if(log.Count==0&&modes.Length>1)limit-=limit/4;
-                var solver=new Rescue(map,goal,run.GoalDistance,monitor,limit);
+                var solver=new Rescue(map,goal,run.GoalDistance,monitor,limit){SurveyOffset=offset+used,NextSurface=next};
                 run.priorVisits=offset+used;
                 var answer=solver.Via(root.State,mode,mark);
                 monitor.Cancellation.ThrowIfCancellationRequested();

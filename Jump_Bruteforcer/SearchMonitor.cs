@@ -15,6 +15,7 @@ internal sealed record SearchPhase(string Key, int Step = 0, string Stage = "", 
 // The worker updates a snapshot. The UI samples it on its own clock, even on large searches.
 internal sealed class SearchMonitor(CancellationToken cancellation)
 {
+    internal volatile PhaseTrail? WallPrefix;
     internal volatile Advice? Suggestion;
     private volatile SearchPhase phase = new("Progress.Prepare");
     private volatile int visited;

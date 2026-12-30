@@ -37,7 +37,7 @@ public partial class MainWindow
             !search.CollisionMap.HasApples && !search.CollisionMap.JtoolPhysics && search.CollisionMap.Platforms.Count == 0 &&
             (uint)search.StartX < Map.WIDTH && search.StartY >= 0 && search.StartY < Map.HEIGHT &&
             (search.CollisionMap.GetCollisionTypes(search.StartX, search.StartY + 1, false) & CollisionType.Solid) != 0;
-        StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0) + (retry?(int)autoPolicy.Guide:0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
+        StrategyLabel.Text = T("Auto.Steps", (blocked == null ? 7 : 6) + (retry ? 1 : 0) + (retry?Math.Min(2,(int)autoPolicy.Guide):0)) + (nudge ? T("Auto.SetupOnly") : T("Auto.NoNudge")) +
             (align ? T("Auto.Align") : "");
         if(waypoint!=null)StrategyLabel.Text=T("Via.Plan");
         AutoSectionsNote.Text = waypoint!=null?T("Via.Note"):blocked ??

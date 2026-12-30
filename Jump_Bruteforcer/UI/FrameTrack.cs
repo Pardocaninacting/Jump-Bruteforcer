@@ -65,6 +65,9 @@ internal sealed class FrameTrack
         RestBand = FindRestBand(column, result.Frames[^1].Y);
     }
 
+    internal FrameTrack(PhaseTrail prefix,string label)
+        : this(prefix.Keys!,prefix.Points!,label) { Physics=prefix.Physics; }
+
     internal FrameTrack(IReadOnlyList<Input> keys, IList<Point> points, string label)
     {
         if (keys.Count + 1 != points.Count)

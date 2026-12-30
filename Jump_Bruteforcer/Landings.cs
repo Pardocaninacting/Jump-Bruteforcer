@@ -41,6 +41,18 @@ internal sealed partial class Rescue
 
         // Only the local queue is biased toward an unexplored floor.
         // An arrival there never satisfies the actual goal on its own.
+        internal bool Detour(Waypoint mark) => entrance!=0 && target==0 && mark.Stand &&
+            mark.XA>=0 && source.State.X%3!=mark.XA && source.State.RoundedY==mark.Top &&
+            source.State.X>=mark.Left && source.State.X<=mark.Right;
+        internal bool ContinueAt(State state,List<Input> prefix){
+            int floor=At(state);
+            if(floor==0)return false;
+            arrivals.Add(new(state,prefix,floor,arrivals.Count,true));
+            phases.Add(3*floor+state.X%3+3*floors.Count);
+            reached.Add(floor);
+            return true;
+        }
+        internal IReadOnlyList<Input> Prefix => source.Keys;
         internal bool ToGoal => target==0 && entrance==0;
         internal uint Score(State s)
         {

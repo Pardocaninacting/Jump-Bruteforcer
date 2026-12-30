@@ -37,10 +37,10 @@ public partial class Search
             if(info.Pick is not {} pick)return null;
             monitor.Suggestion=info;
             int cap=Math.Min(20_000_000,available-info.States);
-            if(p.Guide!=Guidance.Try || cap<4096)return null;
+            if(p.Guide is not (Guidance.Try or Guidance.FirstWall) || cap<4096)return null;
             var config=p with{First=cap,Compact=0,Swap=0,Weighted=0,Fine=0,FloatFallback=false,
                 SetupNudge=false,Guide=Guidance.Off,Via=pick.Floor};
-            var guided=RunGuided(start,goal,map,speed,tick,config,pick.Floor,monitor,used,log.Count);
+            var guided=RunGuided(start,goal,map,speed,tick,config,pick.Floor,monitor,used,log.Count,p.Guide==Guidance.FirstWall?pick.Next:null);
             int n=guided.AutoVisited;
             used+=n;
             bool ok=guided.Candidates.Count==1;

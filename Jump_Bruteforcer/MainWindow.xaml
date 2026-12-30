@@ -93,7 +93,7 @@
         <Grid x:Name="WorkArea" Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="366"/></Grid.ColumnDefinitions>
             <Grid x:Name="MapColumn" ui:GuidePanel.Topic="layers" Background="{StaticResource GridPaper}">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
                 <Border Style="{StaticResource Section}" Padding="14,9">
                     <Grid SizeChanged="MapToolbarResized">
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -108,6 +108,7 @@
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="ZoomTools" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed">
+                            <Button x:Name="WallsButton" Padding="9,4" Margin="0,0,6,0" Click="WallToggle" Content="{ui:Tr Walls.Button}" ToolTip="{ui:Tr Walls.Help}"/>
                             <Button x:Name="ViaPick" Padding="9,4" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,0" Click="ToggleVia" Content="{ui:Tr Via.Name}"/>
                             <Button x:Name="ZoomOut" Content="−" Width="30" Padding="0" FontSize="17" Click="Zoom_Click" ToolTip="{ui:Tr Map.ZoomOut}"/>
                             <TextBlock x:Name="ScaleLabel" FontFamily="{StaticResource Numeric}" Width="54" TextAlignment="Center"
@@ -145,6 +146,7 @@
                             <TextBlock Foreground="{StaticResource Muted}" FontSize="12" Margin="0,3,0,0" x:Name="AdviceEvidence"/>
                         </StackPanel>
                         <TextBlock x:Name="AdviceStatus" Margin="0,4,14,4" VerticalAlignment="Center"/>
+                        <Button x:Name="AdviceWalls" Foreground="#FFCF84" Padding="8,4" Margin="0,3,8,3" ToolTip="{ui:Tr Walls.Show}" Click="WallFocus" Visibility="Collapsed"/>
                         <Button x:Name="AdviceFrame" Foreground="#88D9FF" Click="AdviceFrameClick" Padding="9,5" Margin="0,3,8,3" ToolTip="{ui:Tr Via.HitTip}"/>
                         <Button x:Name="AdvicePin" Content="{ui:Tr Suggest.Pin}" Padding="9,5" Margin="0,3,8,3" Click="AdvicePinClick" ToolTip="{ui:Tr Suggest.PinHint}"/>
                         <Button x:Name="HideAdvice" Content="×" Width="30" Padding="0,4" FontSize="16" ToolTip="{ui:Tr Suggest.Hide}" Margin="0,3"
@@ -168,7 +170,26 @@
                         <TextBlock x:Name="ViaWarning" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{StaticResource ErrorColor}" Margin="0,5,0,2"/>
                     </StackPanel>
                 </Border>
-                <ui:MapHost Grid.Row="2" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
+                <Border x:Name="WallBar" Grid.Row="2" Style="{StaticResource Section}" Padding="14,7" Visibility="Collapsed">
+                    <WrapPanel VerticalAlignment="Center">
+                        <ComboBox x:Name="WallMode" Width="119" Margin="0,2,10,2" SelectedIndex="0" SelectionChanged="WallFilterChanged" ToolTip="{ui:Tr Walls.Detail}" AutomationProperties.Name="{ui:Tr Walls.Help}">
+                            <ComboBoxItem Content="{ui:Tr Walls.Route}"/>
+                            <ComboBoxItem Content="XA 0"/>
+                            <ComboBoxItem Content="XA 1"/>
+                            <ComboBoxItem Content="XA 2"/>
+                        </ComboBox>
+                        <Button x:Name="WallPrev" Content="‹" Width="28" Padding="0,3" ToolTip="{ui:Tr Walls.Prev}" Click="WallMove"/>
+                        <TextBlock x:Name="WallCount" TextAlignment="Center" MinWidth="55" Margin="4,0" FontFamily="{StaticResource Numeric}" VerticalAlignment="Center"/>
+                        <Button x:Name="WallNext" Content="›" Width="28" Padding="0,3" ToolTip="{ui:Tr Walls.Next}" Click="WallMove"/>
+                        <StackPanel VerticalAlignment="Center" Margin="14,0,12,0">
+                            <TextBlock x:Name="WallInfo" FontWeight="SemiBold" Foreground="#FFCF84"/>
+                            <TextBlock x:Name="WallState" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <Button x:Name="WallSeek" Click="WallInspect" Foreground="#88D9FF" Padding="9,5" Margin="0,2,8,2"/>
+                        <Button Content="×" ToolTip="{ui:Tr Walls.Hide}" AutomationProperties.Name="{ui:Tr Walls.Hide}" Click="WallClose" Width="30" Padding="0,4"/>
+                    </WrapPanel>
+                </Border>
+                <ui:MapHost Grid.Row="3" x:Name="MapHost" Background="Transparent" Visibility="Collapsed" ClipToBounds="True"
                         AutomationProperties.AutomationId="MapHost" AutomationProperties.Name="{ui:Tr Map.Area}" SizeChanged="MapResized" MouseWheel="MapWheel"
                         MouseMove="MapMove" MouseLeave="MapLeave" MouseDown="MapDown" MouseUp="MapUp"
                         LostMouseCapture="EndMapInteraction" Focusable="True">
@@ -178,6 +199,7 @@
                         <Image x:Name="ImageHeatMap" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
                         <Canvas IsHitTestVisible="False">
                             <Canvas.RenderTransform><TranslateTransform X="0.5" Y="0.5"/></Canvas.RenderTransform>
+                            <Canvas x:Name="WallOverlay" Panel.ZIndex="6" IsHitTestVisible="False"/>
                             <Path x:Name="ViaArrow" Panel.ZIndex="5" Data="M-7,-13 H7 L0,-1 Z" Stroke="#0B1014" StrokeThickness="1.5" Fill="#78D8FF" Visibility="Collapsed" IsHitTestVisible="False"/>
                             <Rectangle Panel.ZIndex="4" x:Name="ViaShape" Visibility="Collapsed" Stroke="#78D8FF" Fill="#4578D8FF" IsHitTestVisible="False"/>
                             <Polyline x:Name="SolutionPath" Stroke="{StaticResource StartColor}" StrokeThickness="2" Points="{Binding PlayerPath}" IsHitTestVisible="False"/>
@@ -431,6 +453,7 @@
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Off}"/>
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Only}"/>
                                                 <ComboBoxItem Content="{ui:Tr Suggest.Use}"/>
+                                                <ComboBoxItem Content="{ui:Tr Walls.First}"/>
                                             </ComboBox>
                                         </DockPanel>
                                         <TextBlock x:Name="AdviceNote" Style="{StaticResource DetailNote}"/>

@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         if (durationSeconds.HasValue) Duration.Text = T("Status.Duration", durationSeconds);
         if (Probe.IsVisible) UpdateProbe(Mouse.GetPosition(MapHost));
         if (hasResults) RefreshSolution();
+        RefreshWalls();
         LayoutResult();
     }
 
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(Search.PlayerPath)) UpdateFrameDots();
         if (e.PropertyName == nameof(Search.SelectedCandidateIndex) && hasResults && !busy)
         {
+            SelectWallTrail();
             RefreshSolution();
             SolutionText.ScrollToHome();
             CopyMacroButton.IsEnabled = search.Macro.Length > 0;
@@ -160,6 +162,7 @@ public partial class MainWindow : Window
     private void ClearResult()
     {
         hasResults = false;
+        ResetWalls();
         PresentAdvice(null);
         ViaInspect.Visibility=Visibility.Collapsed;
         SolutionText.Clear();
@@ -264,7 +267,7 @@ public partial class MainWindow : Window
             ExpandSolution(false);
             ShowProgress(new("Progress.Prepare"), 0);
         }
-        else {progress = null; if(!hasResults)PresentAdvice(null);}
+        else {progress = null; if(!hasResults){ResetWalls();PresentAdvice(null);}}
         Toolbar.IsEnabled = MapColumn.IsEnabled = RoutePanel.IsEnabled = !value;
         SearchHelp.IsEnabled = OpenSettings.IsEnabled = Presets.IsEnabled = !value;
         CancelSearch.Visibility = ProgressPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -293,6 +296,10 @@ public partial class MainWindow : Window
         {
             if (token.IsCancellationRequested) return;
             if(room.Length==0 && monitor.Suggestion is {} info && info!=shownAdvice)PresentAdvice(info);
+            if(room.Length==0 && monitor.WallPrefix is {} prefix && prefix!=wallPreview){
+                wallPreview=prefix;
+                RefreshWalls();
+            }
             var phase = monitor.Phase;
             int visited = monitor.Visited;
             ShowProgress(phase, visited);
@@ -321,7 +328,9 @@ public partial class MainWindow : Window
         search.PropertyChanged += SearchChanged;
         DataContext = search;
         hasResults = true;
+        wallPreview=room.Length==0?monitor.WallPrefix:null;
         PresentAdvice(room.Length==0?search.Advice:null);
+        SelectWallTrail();
         RefreshSolution();
         ExpandSolution(false);
         UpdateFrameDots();
@@ -503,7 +512,7 @@ public partial class MainWindow : Window
 
     private void MapToolbarResized(object sender, SizeChangedEventArgs e)
     {
-        bool narrow = e.NewSize.Width < 904;
+        bool narrow = e.NewSize.Width < 968;
         Grid.SetColumn(ZoomTools, narrow ? 0 : 1);
         ZoomTools.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         Grid.SetRow(ReadoutArea, narrow ? 1 : 0);
@@ -517,6 +526,7 @@ public partial class MainWindow : Window
         double unit = 1 / viewport.Scale;
         UpdateFrameDots();
         PaintVia(waypoint);
+        DrawWalls();
         SolutionPath.StrokeThickness = 2 * unit;
         StartCircle.RadiusX = StartCircle.RadiusY = 6 * unit;
         StartMarker.StrokeThickness = 1.5 * unit;

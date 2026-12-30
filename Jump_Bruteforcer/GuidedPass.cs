@@ -2,6 +2,8 @@ namespace Jump_Bruteforcer;
 
 internal sealed partial class Rescue
 {
+    internal int SurveyOffset {get;init;}
+    private State viaOrigin;
     private Waypoint? gate;
     private void TraceVia(string message)=>trace?.Invoke(message);
     internal bool Touched {get; private set;}
@@ -59,6 +61,8 @@ internal sealed partial class Rescue
         uint closest=Score(start,passed);
         (passed?after:before).AddSpatial(PlayerNode.StateKey(start,true,grid));
         todo.Push(new(start,passed?~0:0),0,closest,weight);
+        bool survey=NextSurface!=null && guide?.Detour(mark)==true && !passed;
+        int firstWall=-1;
         int used=1,last=0,iterations=0;
         Path? result=null;
         while(used-last<stale&&todo.TryPop(out var node,out uint depth))
@@ -80,6 +84,12 @@ internal sealed partial class Rescue
             for(int j=0;j<n&&used<limit;j++){
                 ref readonly var c=ref moves[j];
                 var b=c.State;
+                // Of the three XAs, only one can be an intermediate
+                // phase. The optional trial retains its first observed wall.
+                if(survey && !met && s.X%3!=b.X%3 && b.X%3!=mark.XA && b.X%3!=start.X%3){
+                    if(firstWall<0)firstWall=b.X;
+                    if(firstWall!=b.X)continue;
+                }
                 bool hit=met||mark.Matches(b,map);
                 if(!hit&&map.ReachesGoal(b,goal))continue;
                 bool fresh=(hit?after:before).AddSpatial(c.Key);
@@ -90,6 +100,18 @@ internal sealed partial class Rescue
                 used++;
                 if(hit)Touch(used);
                 int child=links.Add(link,c.Input);
+                if(hit && !met && FirstTouch==Used+used && mark.XA>=0 && monitor.WallPrefix==null){
+                    var keys=guide==null?new List<Input>():new List<Input>(guide.Prefix);
+                    keys.AddRange(SearchOutput.GetInputs(child,links));
+                    monitor.WallPrefix=PhaseTrail.Read(map,viaOrigin,keys,mode,goal,mark,SurveyOffset+FirstTouch,
+                        prefix:true,token:monitor.Cancellation);
+                }
+                if(survey && !met && used+5600<limit && CanTestReturn(b,mark,NextSurface!) &&
+                    ConnectReturn(b,mark,NextSurface!,mode,guide!,links,child,ref used)){
+                    Touch(used);
+                    Used+=used;
+                    return null;
+                }
                 if(Visits!=null){
                     int pixel=b.RoundedY*Map.WIDTH+b.X;
                     if(Visits[pixel]<ushort.MaxValue)Visits[pixel]++;
@@ -133,6 +155,7 @@ internal sealed partial class Rescue
     internal Answer? Via(State origin,PhysicsMode mode,Waypoint required)
     {
         gate=required;
+        viaOrigin=origin;
         uint min=uint.MaxValue;
         for(int x=gate.Left;x<=gate.Right;x++)
         for(int y=gate.Top;y<=gate.Bottom;y++)
